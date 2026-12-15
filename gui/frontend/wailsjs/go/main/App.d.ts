@@ -4,6 +4,8 @@ import {main} from '../models';
 
 export function Analyze(arg1:string):Promise<string>;
 
+export function AppsLastUsed(arg1:Array<string>):Promise<Record<string, number>>;
+
 export function CancelJob(arg1:string):Promise<void>;
 
 export function DismissLeftovers(arg1:string):Promise<void>;

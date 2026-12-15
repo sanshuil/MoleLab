@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -159,6 +160,68 @@ func (a *App) ListApps() (string, error) {
 		return "", err
 	}
 	return string(out), nil
+}
+
+// lastUsedFloor matches Mole's MOLE_UNINSTALL_EPOCH_FLOOR (2001-01-01):
+// Spotlight reports 1980 for apps it never saw opened.
+const lastUsedFloor = 978307200
+
+// AppsLastUsed reads Spotlight's last-opened date for each app bundle, as
+// `mo uninstall` does, in Unix seconds; 0 means Spotlight has no record.
+// It only reads metadata.
+func (a *App) AppsLastUsed(paths []string) map[string]int64 {
+	out := map[string]int64{}
+	var mu sync.Mutex
+	jobs := make(chan string)
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for p := range jobs {
+				v := appLastUsed(p)
+				mu.Lock()
+				out[p] = v
+				mu.Unlock()
+			}
+		}()
+	}
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if seen[p] || !filepath.IsAbs(p) || filepath.Clean(p) != p || !strings.HasSuffix(p, ".app") {
+			continue
+		}
+		seen[p] = true
+		if info, err := os.Stat(p); err != nil || !info.IsDir() {
+			continue
+		}
+		jobs <- p
+	}
+	close(jobs)
+	wg.Wait()
+	return out
+}
+
+func appLastUsed(path string) int64 {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	raw, err := capture(ctx, childEnv(), "/usr/bin/mdls", "-name", "kMDItemLastUsedDate", "-raw", "--", path)
+	if err != nil {
+		return 0
+	}
+	return parseLastUsed(string(raw))
+}
+
+func parseLastUsed(raw string) int64 {
+	s := strings.TrimSpace(strings.TrimRight(raw, "\x00"))
+	if s == "" || s == "(null)" {
+		return 0
+	}
+	t, err := time.Parse("2006-01-02 15:04:05 -0700", s)
+	if err != nil || t.Unix() < lastUsedFloor {
+		return 0
+	}
+	return t.Unix()
 }
 
 // History returns `mo history --json`.

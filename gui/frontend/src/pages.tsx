@@ -108,18 +108,34 @@ export function CleanPage({safeMode, run}: PageProps) {
     )
 }
 
+// sinceText says how long ago an app was last opened; 0 means no record.
+function sinceText(epoch: number, now: number) {
+    if (!epoch) return '无记录'
+    const days = Math.floor((now - epoch) / 86400)
+    if (days < 1) return '今天'
+    if (days < 30) return `${days} 天前`
+    if (days < 365) return `${Math.floor(days / 30)} 个月前`
+    return `${Math.floor(days / 365)} 年前`
+}
+
 export function UninstallPage({safeMode, run, active}: PageProps & { active: boolean }) {
     const [apps, setApps] = useState<AppRow[] | null>(null)
     const loaded = useRef(false)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [query, setQuery] = useState('')
+    const [lastUsed, setLastUsed] = useState<Record<string, number> | null>(null)
+    const [idleDays, setIdleDays] = useState(0)
 
     const load = async () => {
         setLoading(true)
         setError('')
         try {
-            setApps(await api.apps())
+            const list = await api.apps()
+            setApps(list)
+            setLastUsed(null)
+            // Last-opened dates come from Spotlight, a second read-only pass.
+            api.appsLastUsed(list.map(a => a.path)).then(setLastUsed).catch(() => setLastUsed({}))
         } catch (e) {
             setError(errText(e))
         } finally {
@@ -136,7 +152,15 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
     }, [active])
 
     const q = query.trim().toLowerCase()
-    const shown = (apps ?? []).filter(a => !q || a.name.toLowerCase().includes(q) || a.bundle_id.toLowerCase().includes(q))
+    const matched = (apps ?? []).filter(a => !q || a.name.toLowerCase().includes(q) || a.bundle_id.toLowerCase().includes(q))
+    const now = Date.now() / 1000
+    const used = (a: AppRow) => lastUsed?.[a.path] ?? 0
+    // Apps without a record are kept out of the idle view rather than guessed.
+    const noRecord = idleDays && lastUsed ? matched.filter(a => !used(a)).length : 0
+    const shown = idleDays && lastUsed
+        ? matched.filter(a => used(a) > 0 && now - used(a) >= idleDays * 86400)
+            .sort((x, y) => used(x) - used(y))
+        : matched
     return (
         <div className="page">
             <h1>卸载应用</h1>
@@ -150,9 +174,21 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                 </button>
                 <input className="grow" placeholder="搜索名称或 Bundle ID" value={query}
                        onChange={e => setQuery(e.target.value)}/>
+                <select className={idleDays ? 'pill on' : 'pill'} value={idleDays} disabled={!apps}
+                        onChange={e => setIdleDays(Number(e.target.value))} title="按上次打开时间筛选，最久未用的排在前面">
+                    <option value={0}>全部应用</option>
+                    <option value={30}>1 个月以上未用</option>
+                    <option value={90}>3 个月以上未用</option>
+                    <option value={180}>半年以上未用</option>
+                    <option value={365}>1 年以上未用</option>
+                </select>
             </div>
             {loading && !apps && <div className="muted">正在读取已安装的应用…</div>}
-            {apps && <div className="muted">{q ? `${shown.length} / ${apps.length}` : apps.length} 个应用</div>}
+            {apps && <div className="muted">
+                {q || idleDays ? `${shown.length} / ${apps.length}` : apps.length} 个应用
+                {idleDays > 0 && !lastUsed && ' · 正在读取上次使用时间…'}
+                {noRecord > 0 && ` · 另有 ${noRecord} 个没有使用记录（系统未记下打开时间），未列入`}
+            </div>}
             {error && <div className="error">{error}</div>}
             {apps && <table className="table">
                 <thead>
@@ -160,6 +196,7 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                     <th>应用</th>
                     <th>Bundle ID</th>
                     <th>来源</th>
+                    <th className="nowrap">上次使用</th>
                     <th className="num">大小</th>
                     <th/>
                 </tr>
@@ -170,6 +207,9 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                         <td className="name" title={a.path}>{a.name}</td>
                         <td className="name muted">{a.bundle_id}</td>
                         <td>{a.source}</td>
+                        <td className="nowrap muted" title={used(a) ? new Date(used(a) * 1000).toLocaleString() : undefined}>
+                            {lastUsed ? sinceText(used(a), now) : '…'}
+                        </td>
                         <td className="num">{a.size}</td>
                         <td className="num nowrap">
                             <button className="small"
@@ -185,7 +225,7 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                     </tr>
                 ))}
                 {shown.length === 0 && <tr>
-                    <td className="muted" colSpan={5}>{apps.length ? '没有匹配的应用' : '没有找到可卸载的应用'}</td>
+                    <td className="muted" colSpan={6}>{apps.length ? '没有匹配的应用' : '没有找到可卸载的应用'}</td>
                 </tr>}
                 </tbody>
             </table>}

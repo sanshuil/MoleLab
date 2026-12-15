@@ -161,6 +161,7 @@ export const api = {
     status: async () => JSON.parse(await Go.GetStatus()),
     analyze: async (path: string) => JSON.parse(await Go.Analyze(path)) as AnalyzeResult,
     apps: async () => JSON.parse(await Go.ListApps()) as AppRow[],
+    appsLastUsed: async (paths: string[]) => (await Go.AppsLastUsed(paths) ?? {}) as Record<string, number>,
     history: async (limit: number) => JSON.parse(await Go.History(limit)),
     previewClean: () => Go.PreviewClean() as Promise<CleanPreview>,
     cancelJob: (name: string) => Go.CancelJob(name),

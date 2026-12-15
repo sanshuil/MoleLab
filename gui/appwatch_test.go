@@ -500,3 +500,27 @@ func TestLeftoversScriptClassifiesWithMoleRules(t *testing.T) {
 		t.Fatalf("Apple app not protected: %q", out)
 	}
 }
+
+func TestParseLastUsed(t *testing.T) {
+	cases := map[string]int64{
+		"2023-05-17 01:51:39 +0000":     1684288299,
+		"2023-05-17 01:51:39 +0000\x00": 1684288299,
+		"(null)":                        0,
+		"":                              0,
+		"1980-01-01 00:00:00 +0000":     0, // Spotlight's "never opened"
+		"garbage":                       0,
+	}
+	for in, want := range cases {
+		if got := parseLastUsed(in); got != want {
+			t.Errorf("parseLastUsed(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestAppsLastUsedSkipsNonBundles(t *testing.T) {
+	dir := t.TempDir()
+	got := (&App{}).AppsLastUsed([]string{"relative.app", dir, dir + "/../x.app", dir + "/Missing.app"})
+	if len(got) != 0 {
+		t.Fatalf("got %v, want nothing probed", got)
+	}
+}
