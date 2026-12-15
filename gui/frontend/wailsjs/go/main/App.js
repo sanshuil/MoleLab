@@ -10,6 +10,10 @@ export function AppsLastUsed(arg1) {
   return window['go']['main']['App']['AppsLastUsed'](arg1);
 }
 
+export function AppsPresent(arg1) {
+  return window['go']['main']['App']['AppsPresent'](arg1);
+}
+
 export function CancelJob(arg1) {
   return window['go']['main']['App']['CancelJob'](arg1);
 }
@@ -56,6 +60,10 @@ export function OpenPrivacySettings() {
 
 export function PreviewClean() {
   return window['go']['main']['App']['PreviewClean']();
+}
+
+export function PreviewUninstall(arg1) {
+  return window['go']['main']['App']['PreviewUninstall'](arg1);
 }
 
 export function PreviewWeChatFile(arg1) {

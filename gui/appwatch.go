@@ -574,6 +574,9 @@ func (w *appWatcher) step(ctx context.Context) {
 	w.mu.Unlock()
 	if changed {
 		saveSnapshot(cur)
+		if w.app != nil {
+			w.app.emitAppsChanged()
+		}
 	}
 	sort.Slice(due, func(i, j int) bool { return due[i].at.Before(due[j].at) })
 	for _, p := range due {

@@ -6,6 +6,8 @@ export function Analyze(arg1:string):Promise<string>;
 
 export function AppsLastUsed(arg1:Array<string>):Promise<Record<string, number>>;
 
+export function AppsPresent(arg1:Array<string>):Promise<Record<string, boolean>>;
+
 export function CancelJob(arg1:string):Promise<void>;
 
 export function DismissLeftovers(arg1:string):Promise<void>;
@@ -29,6 +31,8 @@ export function OpenNotificationSettings():Promise<void>;
 export function OpenPrivacySettings():Promise<void>;
 
 export function PreviewClean():Promise<main.CleanPreview>;
+
+export function PreviewUninstall(arg1:string):Promise<main.UninstallPreview>;
 
 export function PreviewWeChatFile(arg1:string):Promise<void>;
 

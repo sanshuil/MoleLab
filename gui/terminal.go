@@ -122,6 +122,7 @@ func (a *App) pumpTerminal(s *termSession) {
 		a.mu.Lock()
 		a.uninstallAt = time.Now()
 		a.mu.Unlock()
+		defer a.emitAppsChanged() // after term:exit, so the panel has closed its run
 	}
 	close(s.done)
 	if a.ctx != nil {

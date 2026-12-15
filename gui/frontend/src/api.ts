@@ -46,6 +46,14 @@ export interface AppRow {
     size: string
 }
 
+export interface UninstallPreview {
+    command: string
+    total: string
+    sections: { title: string; kept: boolean; items: { path: string; size: string }[] }[]
+    notes: string[]
+    output: string
+}
+
 export interface CleanPreview {
     output: string
     sections: { name: string; items: { path: string; size: string }[] }[] | null
@@ -162,6 +170,8 @@ export const api = {
     analyze: async (path: string) => JSON.parse(await Go.Analyze(path)) as AnalyzeResult,
     apps: async () => JSON.parse(await Go.ListApps()) as AppRow[],
     appsLastUsed: async (paths: string[]) => (await Go.AppsLastUsed(paths) ?? {}) as Record<string, number>,
+    appsPresent: async (paths: string[]) => (await Go.AppsPresent(paths) ?? {}) as Record<string, boolean>,
+    previewUninstall: (name: string) => Go.PreviewUninstall(name) as unknown as Promise<UninstallPreview>,
     history: async (limit: number) => JSON.parse(await Go.History(limit)),
     previewClean: () => Go.PreviewClean() as Promise<CleanPreview>,
     cancelJob: (name: string) => Go.CancelJob(name),

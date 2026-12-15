@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {api, AppRow, bytes, CleanPreview, errText, TaskKind} from './api'
-import {Empty, Icon, RevealButton} from './ui'
+import {Empty, Icon, RevealButton, toast} from './ui'
+import {UninstallPreviewDialog} from './UninstallPreview'
 import {LeftoversPanel} from './LeftoversPanel'
 
 export type RunTask = (kind: TaskKind, arg: string, dryRun: boolean, title: string) => void
@@ -10,7 +11,7 @@ interface PageProps {
     run: RunTask
 }
 
-function RealButton({safeMode, onClick, children, small}: {
+export function RealButton({safeMode, onClick, children, small}: {
     safeMode: boolean; onClick: () => void; children: React.ReactNode; small?: boolean
 }) {
     return (
@@ -127,14 +128,19 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
     const [lastUsed, setLastUsed] = useState<Record<string, number> | null>(null)
     const [idleDays, setIdleDays] = useState(0)
 
+    const [previewing, setPreviewing] = useState<AppRow | null>(null)
+    const appsRef = useRef<AppRow[] | null>(null)
+    appsRef.current = apps
+
     const load = async () => {
         setLoading(true)
         setError('')
         try {
             const list = await api.apps()
             setApps(list)
-            setLastUsed(null)
             // Last-opened dates come from Spotlight, a second read-only pass.
+            // A refresh keeps the old dates on screen until the new ones arrive.
+            if (!appsRef.current) setLastUsed(null)
             api.appsLastUsed(list.map(a => a.path)).then(setLastUsed).catch(() => setLastUsed({}))
         } catch (e) {
             setError(errText(e))
@@ -143,13 +149,51 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
         }
     }
 
+    // Drops apps whose bundle is gone. It only stats paths, so it runs on
+    // every visit and window focus without re-running `mo uninstall --list`.
+    const prune = async () => {
+        const list = appsRef.current
+        if (!list?.length) return
+        try {
+            const present = await api.appsPresent(list.map(a => a.path))
+            const gone = list.filter(a => present[a.path] === false)
+            if (!gone.length) return
+            setApps(cur => cur && cur.filter(a => present[a.path] !== false))
+            toast(gone.length === 1 ? `“${gone[0].name}” 已不在，已从列表移除` : `${gone.length} 个应用已不在，已从列表移除`)
+        } catch {
+            // The full refresh below still runs.
+        }
+    }
+
     // `mo uninstall --list` only reads, so the list loads on the first visit.
     useEffect(() => {
         if (active && !loaded.current) {
             loaded.current = true
             load()
+        } else if (active) {
+            prune()
         }
     }, [active])
+
+    // A finished uninstall, or an app added or removed in /Applications while
+    // the removal watch runs: drop the gone rows now, then reload the list
+    // once things settle so sizes and new apps are right too.
+    useEffect(() => {
+        let timer: number | undefined
+        const off = api.on('apps:changed', () => {
+            if (!appsRef.current) return
+            prune()
+            window.clearTimeout(timer)
+            timer = window.setTimeout(load, 1500)
+        })
+        const onFocus = () => prune()
+        window.addEventListener('focus', onFocus)
+        return () => {
+            off()
+            window.clearTimeout(timer)
+            window.removeEventListener('focus', onFocus)
+        }
+    }, [])
 
     const q = query.trim().toLowerCase()
     const matched = (apps ?? []).filter(a => !q || a.name.toLowerCase().includes(q) || a.bundle_id.toLowerCase().includes(q))
@@ -165,12 +209,12 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
         <div className="page">
             <h1>卸载应用</h1>
             <div className="muted">
-                列表来自 <code>mo uninstall --list</code>（只读）。「预览卸载」只显示会移除什么；真实卸载默认进废纸篓，可恢复。
+                列表来自 <code>mo uninstall --list</code>（只读），卸载后会自动更新。「预览卸载」只列出会移除什么；真实卸载默认进废纸篓，可恢复。
             </div>
             <LeftoversPanel safeMode={safeMode} active={active}/>
             <div className="row">
                 <button className="primary" onClick={load} disabled={loading}>
-                    {apps ? '刷新应用列表' : '读取应用列表'}
+                    {loading && apps ? '正在刷新…' : apps ? '刷新应用列表' : '读取应用列表'}
                 </button>
                 <input className="grow" placeholder="搜索名称或 Bundle ID" value={query}
                        onChange={e => setQuery(e.target.value)}/>
@@ -213,7 +257,7 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                         <td className="num">{a.size}</td>
                         <td className="num nowrap">
                             <button className="small"
-                                    onClick={() => run('uninstall', a.uninstall_name, true, `预览卸载 ${a.name}`)}>
+                                    onClick={() => setPreviewing(a)}>
                                 预览卸载
                             </button>
                             {' '}
@@ -229,6 +273,9 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                 </tr>}
                 </tbody>
             </table>}
+            {previewing && <UninstallPreviewDialog app={previewing} safeMode={safeMode}
+                                                   onClose={() => setPreviewing(null)}
+                                                   onUninstall={() => run('uninstall', previewing.uninstall_name, false, `卸载 ${previewing.name}`)}/>}
         </div>
     )
 }
