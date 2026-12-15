@@ -2,6 +2,16 @@
 
 Mole 的桌面界面，Wails（Go + React）。界面本身不删除任何文件：所有改动都由仓库里的 `mole` 脚本完成，界面只负责调用和展示。
 
+## 下载安装
+
+- 下载：[MoleLab-macos-universal.zip](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip)（[全部版本](https://github.com/sanshuil/MoleLab/releases) · [介绍页](https://sanshuil.github.io/MoleLab/)）
+- 要求 macOS 12 及以上，Apple Silicon 与 Intel 通用。包里已内置 Mole，不需要另装。
+- 解压后把 `MoleLab.app` 拖进「应用程序」。应用没有经过 Apple 公证，首次打开请右键选择「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/MoleLab.app`。
+- 使用微信文件页前，在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里允许 MoleLab。
+- 校验下载：把 `.sha256` 文件下载到同一目录，执行 `shasum -a 256 -c MoleLab-macos-universal.zip.sha256`。
+
+下面的内容面向从源码构建和参与开发的人。
+
 ## 页面
 
 | 页面 | 调用 | 是否改动文件 |
@@ -78,5 +88,15 @@ GUI 里少数几处照抄了 Mole 的规则（微信运行检测、操作日志�
 git tag gui-v0.1.0 && git push origin gui-v0.1.0     # 发布
 ./gui/build-release.sh 0.1.0                         # 本地打同样的包，不发布
 ```
+
+GitHub 的 macOS runner 排不上队时（任务一直 `queued` 或被取消，提示 "not acquired by Runner"），可以在本机打包后手动发布，效果相同；工作流之后再跑到时只会覆盖同名文件：
+
+```bash
+./gui/build-release.sh 0.1.0
+gh release create gui-v0.1.0 --verify-tag --latest --title "MoleLab 0.1.0" \
+  gui/build/bin/MoleLab-macos-universal.zip gui/build/bin/MoleLab-macos-universal.zip.sha256
+```
+
+构建带 `-trimpath`，发布的二进制里不含构建机器的目录路径。
 
 发布包把 Mole（`mole`、`lib/`、`bin/`）放在 `MoleLab.app/Contents/Resources/mole`，所以下载后不需要另装 Mole。应用只有 ad-hoc 签名，没有公证。

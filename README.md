@@ -1,3 +1,115 @@
+<!-- MoleLab：从这里到「上游 Mole README」分隔线是 MoleLab 自己的内容，
+     分隔线之后是 tw93/Mole 的原始 README，未作修改。 -->
+<div align="center">
+
+# 🧹 MoleLab
+
+**给 [Mole](https://github.com/tw93/Mole) 一个看得见的界面 · macOS 桌面应用 · 先预览，确认后才删除**
+
+[![Release](https://img.shields.io/github/v/release/sanshuil/MoleLab?label=MoleLab&style=flat-square)](https://github.com/sanshuil/MoleLab/releases)
+[![Downloads](https://img.shields.io/github/downloads/sanshuil/MoleLab/total?style=flat-square)](https://github.com/sanshuil/MoleLab/releases)
+[![macOS](https://img.shields.io/badge/macOS-12%2B-lightgrey?style=flat-square&logo=apple)](https://github.com/sanshuil/MoleLab/releases)
+[![Wails](https://img.shields.io/badge/Wails-2.17-red?style=flat-square)](https://wails.io)
+[![License](https://img.shields.io/badge/license-GPL_v3-blue?style=flat-square)](LICENSE)
+
+**[⬇ 下载 macOS 版](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip)** · [介绍页](https://sanshuil.github.io/MoleLab/) · [全部版本](https://github.com/sanshuil/MoleLab/releases) · [开发文档](gui/README.md)
+
+<img src="gui/site/preview.png" alt="MoleLab 界面示意" width="760" />
+
+<sub>界面示意图，文件均为虚构</sub>
+
+</div>
+
+> **English**: MoleLab is an unofficial macOS desktop app for [Mole](https://github.com/tw93/Mole). It bundles the Mole CLI and drives it from a window: status, disk analysis, cleanup, uninstall, a WeChat file cleaner and a menu bar memory panel. Safe mode is on at every launch, so everything is a preview until you turn it off. [Download](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip) (universal, macOS 12+, not notarized: right-click → Open on first launch).
+
+## ✨ 关于本项目
+
+MoleLab 是 [tw93/Mole](https://github.com/tw93/Mole) 的非官方 fork，在 [`gui/`](gui/) 里加了一个 macOS 图形应用。
+
+应用**不重写清理逻辑**：扫描、清理、卸载、维护都由应用内置的 Mole 命令行完成，界面只负责调用和展示。所以 Mole 的保护规则、白名单和操作记录全部生效，Mole 更新后界面的扫描范围也跟着更新。
+
+## 🎯 功能
+
+| 页面 | 做什么 | 背后是 |
+|---|---|---|
+| 系统状态 | CPU、内存、磁盘、电池、网络和健康分 | `mo status --json` |
+| 磁盘分析 | 逐层查看哪个目录占空间，只能「在 Finder 中显示」，没有删除按钮 | `mo analyze --json` |
+| 清理 | 先列出会清理的每一项和大小，确认后才执行 | `mo clean --dry-run` → `mo clean` |
+| 卸载应用 | 连同偏好设置、缓存等残留一起卸载，可先预览 | `mo uninstall` |
+| 维护 | 系统维护任务、项目构建产物清理 | `mo optimize` / `mo purge` |
+| 操作历史 | 每一次删除的时间、路径和大小 | `mo history --json` |
+| 微信文件 | 按时间、会话、大小、类型筛选收到的图片、视频、文件，查找重复文件 | MoleLab 自己扫描，只移到废纸篓 |
+| 进程与内存 | 查看占用最高的进程，退出闲置进程 | `ps` |
+
+另外还有**菜单栏内存面板**（内存占用、占用最高的应用、闲置的开发进程），以及跟随系统的**浅色 / 深色模式**。
+
+## 🛡️ 默认安全
+
+清理工具最怕误删，所以 MoleLab 默认什么都不删。
+
+- **每次启动都开着安全模式**：所有命令以 `--dry-run` 预览方式运行，「执行」按钮不可点
+- **真正执行要三步**：关闭安全模式并确认 → 点执行再确认 → 在内嵌终端里回答 Mole 自己的提示。界面不会替你按任何键
+- **删除可恢复**：微信文件只会移到废纸篓，没有直接删除；每次移动都写进 Mole 的操作记录，在「操作历史」里能查到
+- **微信只碰媒体文件**：只处理 `msg/attach`、`msg/video`、`msg/file` 下的普通文件，聊天数据库和配置一律拒绝；微信运行时不允许删除
+- **尊重 Mole 白名单**：`~/.config/mole/whitelist` 里的路径在微信清理中同样跳过
+
+## 📥 安装
+
+1. 下载 [`MoleLab-macos-universal.zip`](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip)。要求 macOS 12 及以上，Apple Silicon 与 Intel 通用；包里已内置 Mole，不需要另装。
+2. 解压，把 `MoleLab.app` 拖进「应用程序」。
+3. 应用没有经过 Apple 公证。首次打开请右键选择「**打开**」，或执行：
+
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/MoleLab.app
+   ```
+
+4. 使用微信文件清理前，在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里允许 MoleLab。
+
+不放心可以对照发布页里的 `.sha256` 文件校验（`shasum -a 256 -c MoleLab-macos-universal.zip.sha256`），或者从源码自行构建。
+
+## 📦 技术栈
+
+| 层 | 技术 | 职责 |
+|---|---|---|
+| 桌面壳 | Wails 2 | 窗口、菜单栏面板、内嵌终端 |
+| 后端 | Go | 调用 Mole、微信文件扫描与校验、进程列表、操作记录 |
+| 前端 | React 19 + TypeScript + Vite | 界面与交互 |
+| 清理引擎 | Mole（Shell + Go） | 清理、卸载、维护、分析、状态、历史 |
+
+## 🔧 从源码构建
+
+需要 Go、Node、pnpm 和 Wails CLI v2。
+
+```bash
+make build                                   # 编译 Mole 自带的两个 Go 程序
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+cd gui && "$(go env GOPATH)/bin/wails" build
+MOLELAB_FORCE_DRY_RUN=1 ./build/bin/molelab.app/Contents/MacOS/molelab   # 以只预览模式启动
+```
+
+打发布包、开发模式和各页面的实现细节见 [`gui/README.md`](gui/README.md)。
+
+## 🔄 跟随上游 Mole 更新
+
+```bash
+./gui/sync-upstream.sh           # 只看上游多了哪些提交，不改任何东西
+./gui/sync-upstream.sh --apply   # 合并上游、重新编译、跑 GUI 测试
+```
+
+## 🚀 发布
+
+推送 `gui-v<x.y.z>` 标签后，GitHub Actions（[`gui-release.yml`](.github/workflows/gui-release.yml)）在 macOS runner 上构建通用版并发布到 [Releases](https://github.com/sanshuil/MoleLab/releases)。标签前缀是 `gui-v`，与 Mole 命令行自己的 `V*` 发布互不影响。
+
+## 🙏 致谢与许可
+
+MoleLab 建立在 [tw93](https://github.com/tw93) 的 [Mole](https://github.com/tw93/Mole) 之上，所有清理能力都来自 Mole。MoleLab 是非官方项目，与 Mole 及其作者没有隶属或背书关系；想要官方的原生应用，请看 [mole.fit](https://mole.fit/)。
+
+Mole 和 MoleLab 均以 [GPL-3.0](LICENSE) 发布。
+
+---
+
+<p align="center"><sub>⬇ 以下是上游 Mole README · 本应用所基于的命令行工具</sub></p>
+
 <p align="right"><b>macOS</b> · <a href="https://github.com/tw93/Mole/tree/windows#readme">Windows</a> · <a href="https://github.com/tw93/Mole/tree/linux#readme">Linux</a></p>
 
 <div align="center">

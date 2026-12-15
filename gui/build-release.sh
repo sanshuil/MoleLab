@@ -22,10 +22,13 @@ wails_bin="${WAILS:-$(go env GOPATH)/bin/wails}"
 }
 
 cd "$root"
+# Keep the build machine's paths (home folder, module cache) out of the
+# published binaries.
+export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath"
 make release-amd64 release-arm64
 
 cd "$root/gui"
-"$wails_bin" build -platform darwin/universal -clean=false
+"$wails_bin" build -platform darwin/universal -clean=false -trimpath
 
 stage="$(mktemp -d)"
 app="$stage/MoleLab.app"
