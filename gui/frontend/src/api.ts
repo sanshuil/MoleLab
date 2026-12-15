@@ -106,7 +106,43 @@ export interface ProcInfo {
     protected: string
 }
 
+export type LeftoverKind = 'cache' | 'own' | 'personal' | 'system'
+
+export interface LeftoverItem {
+    path: string
+    kind: LeftoverKind
+    size: number // -1 when not measured
+    selected: boolean
+}
+
+export interface LeftoverReport {
+    id: string
+    appName: string
+    bundleId: string
+    appPath: string
+    trashPath: string
+    removedAt: string
+    items: LeftoverItem[]
+    total: number
+    status: 'pending' | 'done'
+    result?: TrashResult
+}
+
+export interface AppWatchState {
+    enabled: boolean
+    notify: boolean
+    available: boolean
+    watching: number
+    error: string
+}
+
 export const api = {
+    getAppWatch: () => Go.GetAppWatch() as unknown as Promise<AppWatchState>,
+    setAppWatch: (on: boolean) => Go.SetAppWatch(on) as unknown as Promise<AppWatchState>,
+    openNotificationSettings: () => Go.OpenNotificationSettings(),
+    leftoverReports: async () => (await Go.LeftoverReports() ?? []) as unknown as LeftoverReport[],
+    dismissLeftovers: (id: string) => Go.DismissLeftovers(id),
+    trashLeftovers: (id: string, paths: string[]) => Go.TrashLeftovers(id, paths) as unknown as Promise<TrashResult>,
     wechatAccess: () => Go.WeChatAccess() as unknown as Promise<WeChatAccess>,
     openPrivacySettings: () => Go.OpenPrivacySettings(),
     wechatScan: () => Go.WeChatScan() as unknown as Promise<WeChatScan>,

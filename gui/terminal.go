@@ -24,6 +24,9 @@ type termSession struct {
 	cmd  *exec.Cmd
 	file *os.File
 	done chan struct{}
+	// uninstall marks a real `mo uninstall` run; the removal watch stays quiet
+	// about apps Mole itself just removed.
+	uninstall bool
 }
 
 // TermInfo describes a started run.
@@ -80,7 +83,11 @@ func (a *App) TermStart(kind, arg string, dryRun bool, cols, rows int) (TermInfo
 		return info, err
 	}
 	a.termSeq++
-	session := &termSession{id: a.termSeq, cmd: cmd, file: file, done: make(chan struct{})}
+	session := &termSession{id: a.termSeq, cmd: cmd, file: file, done: make(chan struct{}),
+		uninstall: kind == kindUninstall && !dry}
+	if session.uninstall {
+		a.uninstallAt = time.Now()
+	}
 	a.term = session
 	go a.pumpTerminal(session)
 
@@ -111,6 +118,11 @@ func (a *App) pumpTerminal(s *termSession) {
 		}
 	}
 	_ = s.file.Close()
+	if s.uninstall {
+		a.mu.Lock()
+		a.uninstallAt = time.Now()
+		a.mu.Unlock()
+	}
 	close(s.done)
 	if a.ctx != nil {
 		runtime.EventsEmit(a.ctx, "term:exit", map[string]any{"id": s.id, "code": code})

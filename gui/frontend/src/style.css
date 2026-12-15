@@ -691,6 +691,39 @@ button.tab.active {
     background: var(--sunken);
 }
 
+.dialog.wide {
+    width: min(720px, calc(100% - 60px));
+    max-height: calc(100% - 60px);
+    display: flex;
+    flex-direction: column;
+}
+
+.leftover-groups {
+    overflow-y: auto;
+    min-height: 0;
+    margin: 8px 0;
+}
+
+.leftover-groups h3 {
+    margin: 14px 0 2px;
+    font-size: 13px;
+}
+
+.leftover-groups h3.warn {
+    color: var(--warning);
+}
+
+.leftover-groups .table {
+    margin-top: 6px;
+    table-layout: fixed;
+}
+
+.leftover-groups .table td.name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .dialog .muted {
     word-break: break-all;
     font-size: 12px;

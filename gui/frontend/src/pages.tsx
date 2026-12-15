@@ -1,6 +1,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {api, AppRow, bytes, CleanPreview, errText, TaskKind} from './api'
 import {Empty, Icon, RevealButton} from './ui'
+import {LeftoversPanel} from './LeftoversPanel'
 
 export type RunTask = (kind: TaskKind, arg: string, dryRun: boolean, title: string) => void
 
@@ -142,6 +143,7 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
             <div className="muted">
                 列表来自 <code>mo uninstall --list</code>（只读）。「预览卸载」只显示会移除什么；真实卸载默认进废纸篓，可恢复。
             </div>
+            <LeftoversPanel safeMode={safeMode} active={active}/>
             <div className="row">
                 <button className="primary" onClick={load} disabled={loading}>
                     {apps ? '刷新应用列表' : '读取应用列表'}

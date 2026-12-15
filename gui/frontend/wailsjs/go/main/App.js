@@ -10,6 +10,14 @@ export function CancelJob(arg1) {
   return window['go']['main']['App']['CancelJob'](arg1);
 }
 
+export function DismissLeftovers(arg1) {
+  return window['go']['main']['App']['DismissLeftovers'](arg1);
+}
+
+export function GetAppWatch() {
+  return window['go']['main']['App']['GetAppWatch']();
+}
+
 export function GetConfig() {
   return window['go']['main']['App']['GetConfig']();
 }
@@ -22,12 +30,20 @@ export function History(arg1) {
   return window['go']['main']['App']['History'](arg1);
 }
 
+export function LeftoverReports() {
+  return window['go']['main']['App']['LeftoverReports']();
+}
+
 export function ListApps() {
   return window['go']['main']['App']['ListApps']();
 }
 
 export function ListProcesses() {
   return window['go']['main']['App']['ListProcesses']();
+}
+
+export function OpenNotificationSettings() {
+  return window['go']['main']['App']['OpenNotificationSettings']();
 }
 
 export function OpenPrivacySettings() {
@@ -54,6 +70,10 @@ export function RevealWeChatFile(arg1) {
   return window['go']['main']['App']['RevealWeChatFile'](arg1);
 }
 
+export function SetAppWatch(arg1) {
+  return window['go']['main']['App']['SetAppWatch'](arg1);
+}
+
 export function SetSafeMode(arg1) {
   return window['go']['main']['App']['SetSafeMode'](arg1);
 }
@@ -76,6 +96,10 @@ export function TermStop(arg1) {
 
 export function TermWrite(arg1, arg2) {
   return window['go']['main']['App']['TermWrite'](arg1, arg2);
+}
+
+export function TrashLeftovers(arg1, arg2) {
+  return window['go']['main']['App']['TrashLeftovers'](arg1, arg2);
 }
 
 export function WeChatAccess() {

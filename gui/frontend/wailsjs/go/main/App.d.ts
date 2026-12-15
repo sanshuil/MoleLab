@@ -6,15 +6,23 @@ export function Analyze(arg1:string):Promise<string>;
 
 export function CancelJob(arg1:string):Promise<void>;
 
+export function DismissLeftovers(arg1:string):Promise<void>;
+
+export function GetAppWatch():Promise<main.AppWatchState>;
+
 export function GetConfig():Promise<main.Config>;
 
 export function GetStatus():Promise<string>;
 
 export function History(arg1:number):Promise<string>;
 
+export function LeftoverReports():Promise<Array<main.LeftoverReport>>;
+
 export function ListApps():Promise<string>;
 
 export function ListProcesses():Promise<Array<main.ProcInfo>>;
+
+export function OpenNotificationSettings():Promise<void>;
 
 export function OpenPrivacySettings():Promise<void>;
 
@@ -28,6 +36,8 @@ export function RevealInFinder(arg1:string):Promise<void>;
 
 export function RevealWeChatFile(arg1:string):Promise<void>;
 
+export function SetAppWatch(arg1:boolean):Promise<main.AppWatchState>;
+
 export function SetSafeMode(arg1:boolean):Promise<void>;
 
 export function SetWeChatAlias(arg1:string,arg2:string):Promise<void>;
@@ -39,6 +49,8 @@ export function TermStart(arg1:string,arg2:string,arg3:boolean,arg4:number,arg5:
 export function TermStop(arg1:number):Promise<void>;
 
 export function TermWrite(arg1:number,arg2:string):Promise<void>;
+
+export function TrashLeftovers(arg1:string,arg2:Array<string>):Promise<main.TrashResult>;
 
 export function WeChatAccess():Promise<main.WeChatAccess>;
 

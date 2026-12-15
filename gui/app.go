@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"sync"
+	"time"
 )
 
 // forceDryRunEnv pins safe mode on for the whole process. Development and
@@ -31,6 +32,11 @@ type App struct {
 
 	jobMu sync.Mutex
 	jobs  map[string]context.CancelFunc
+
+	watcher     *appWatcher
+	notifyOnce  sync.Once
+	notifyReady bool
+	uninstallAt time.Time
 }
 
 // NewApp creates the backend with safe mode on.
@@ -48,11 +54,33 @@ func (a *App) startup(ctx context.Context) {
 		a.root = root
 	}
 	a.startMenuBar()
+	a.startAppWatchIfEnabled()
 }
 
 func (a *App) shutdown(context.Context) {
 	a.stopTerminal()
 	a.cancelAllJobs()
+	a.mu.Lock()
+	w := a.watcher
+	a.mu.Unlock()
+	if w != nil {
+		w.stop()
+	}
+}
+
+// uninstallRecently reports whether a real `mo uninstall` runs in MoleLab's
+// terminal or ended in the last five minutes.
+func (a *App) uninstallRecently() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.term != nil && a.term.uninstall {
+		select {
+		case <-a.term.done:
+		default:
+			return true
+		}
+	}
+	return !a.uninstallAt.IsZero() && time.Since(a.uninstallAt) < 5*time.Minute
 }
 
 // Config is what the frontend needs to know about this session.

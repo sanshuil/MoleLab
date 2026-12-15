@@ -1,5 +1,25 @@
 export namespace main {
 	
+	export class AppWatchState {
+	    enabled: boolean;
+	    notify: boolean;
+	    available: boolean;
+	    watching: number;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppWatchState(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.enabled = source["enabled"];
+	        this.notify = source["notify"];
+	        this.available = source["available"];
+	        this.watching = source["watching"];
+	        this.error = source["error"];
+	    }
+	}
 	export class CleanItem {
 	    path: string;
 	    size: string;
@@ -121,6 +141,94 @@ export namespace main {
 	        this.paths = source["paths"];
 	    }
 	}
+	export class LeftoverItem {
+	    path: string;
+	    kind: string;
+	    size: number;
+	    selected: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new LeftoverItem(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.path = source["path"];
+	        this.kind = source["kind"];
+	        this.size = source["size"];
+	        this.selected = source["selected"];
+	    }
+	}
+	export class TrashResult {
+	    dryRun: boolean;
+	    count: number;
+	    bytes: number;
+	    failed: string[];
+	    kept: number;
+	    logFailed: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new TrashResult(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.dryRun = source["dryRun"];
+	        this.count = source["count"];
+	        this.bytes = source["bytes"];
+	        this.failed = source["failed"];
+	        this.kept = source["kept"];
+	        this.logFailed = source["logFailed"];
+	    }
+	}
+	export class LeftoverReport {
+	    id: string;
+	    appName: string;
+	    bundleId: string;
+	    appPath: string;
+	    trashPath: string;
+	    removedAt: string;
+	    items: LeftoverItem[];
+	    total: number;
+	    status: string;
+	    result?: TrashResult;
+	
+	    static createFrom(source: any = {}) {
+	        return new LeftoverReport(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.id = source["id"];
+	        this.appName = source["appName"];
+	        this.bundleId = source["bundleId"];
+	        this.appPath = source["appPath"];
+	        this.trashPath = source["trashPath"];
+	        this.removedAt = source["removedAt"];
+	        this.items = this.convertValues(source["items"], LeftoverItem);
+	        this.total = source["total"];
+	        this.status = source["status"];
+	        this.result = this.convertValues(source["result"], TrashResult);
+	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
+	}
 	export class ProcInfo {
 	    pid: number;
 	    ppid: number;
@@ -163,28 +271,7 @@ export namespace main {
 	        this.dryRun = source["dryRun"];
 	    }
 	}
-	export class TrashResult {
-	    dryRun: boolean;
-	    count: number;
-	    bytes: number;
-	    failed: string[];
-	    kept: number;
-	    logFailed: boolean;
 	
-	    static createFrom(source: any = {}) {
-	        return new TrashResult(source);
-	    }
-	
-	    constructor(source: any = {}) {
-	        if ('string' === typeof source) source = JSON.parse(source);
-	        this.dryRun = source["dryRun"];
-	        this.count = source["count"];
-	        this.bytes = source["bytes"];
-	        this.failed = source["failed"];
-	        this.kept = source["kept"];
-	        this.logFailed = source["logFailed"];
-	    }
-	}
 	export class WeChatAccess {
 	    base: string;
 	    granted: boolean;
