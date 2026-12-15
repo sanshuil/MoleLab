@@ -27,22 +27,33 @@ export function LeftoversPanel({safeMode, active}: { safeMode: boolean; active: 
     const [error, setError] = useState('')
     const [busy, setBusy] = useState(false)
 
+    const [notice, setNotice] = useState('')
+
+    // Each half loads on its own, so a slow or failed one never locks the other.
     const refresh = async () => {
-        try {
-            const [w, r] = await Promise.all([api.getAppWatch(), api.leftoverReports()])
-            setWatch(w)
-            setReports(r)
-        } catch (e) {
-            setError(errText(e))
+        const [w, r] = await Promise.allSettled([api.getAppWatch(), api.leftoverReports()])
+        if (w.status === 'fulfilled') setWatch(w.value)
+        else setError(errText(w.reason))
+        if (r.status === 'fulfilled') {
+            setReports(r.value)
+            return r.value
         }
+        setError(errText(r.reason))
+        return null
     }
 
     useEffect(() => {
         refresh()
         const offChanged = api.on('leftovers:changed', refresh)
-        const offOpen = api.on('leftovers:open', (id: string) => {
+        const offOpen = api.on('leftovers:open', async (id: string) => {
+            setNotice('')
+            const list = await refresh()
+            if (list && !list.some(r => r.id === id)) {
+                setOpenId(null)
+                setNotice('这条提醒已经处理或忽略过，清单不在了。')
+                return
+            }
             setOpenId(id)
-            refresh()
         })
         return () => {
             offChanged()
@@ -56,11 +67,10 @@ export function LeftoversPanel({safeMode, active}: { safeMode: boolean; active: 
     }, [active])
 
     const toggle = async () => {
-        if (!watch) return
         setBusy(true)
         setError('')
         try {
-            setWatch(await api.setAppWatch(!watch.enabled))
+            setWatch(await api.setAppWatch(!watch?.enabled))
         } catch (e) {
             setError(errText(e))
         } finally {
@@ -80,9 +90,9 @@ export function LeftoversPanel({safeMode, active}: { safeMode: boolean; active: 
                         只按 Bundle ID 和应用名精确匹配；不会自动删除，点开通知看清单、确认后才移到废纸篓。
                     </div>
                 </div>
-                <label className={watch ? 'switch' : 'switch locked'}>
+                <label className={busy ? 'switch locked' : 'switch'}>
                     {watch?.enabled ? '已开启' : '已关闭'}
-                    <input type="checkbox" checked={!!watch?.enabled} disabled={!watch || busy} onChange={toggle}/>
+                    <input type="checkbox" checked={!!watch?.enabled} disabled={busy} onChange={toggle}/>
                     <span className="knob"/>
                 </label>
             </div>
@@ -97,6 +107,7 @@ export function LeftoversPanel({safeMode, active}: { safeMode: boolean; active: 
             </div>}
             {watch?.error && <div className="error">{watch.error}</div>}
             {error && <div className="error">{error}</div>}
+            {notice && <div className="note">{notice}</div>}
 
             {reports.length > 0 && <table className="table">
                 <thead>
@@ -118,7 +129,10 @@ export function LeftoversPanel({safeMode, active}: { safeMode: boolean; active: 
                             <td className="num nowrap">
                                 {r.status === 'done'
                                     ? <span className="muted">已处理</span>
-                                    : <button className="small primary" onClick={() => setOpenId(r.id)}>查看清单</button>}
+                                    : <button className="small primary" onClick={() => {
+                                        setNotice('')
+                                        setOpenId(r.id)
+                                    }}>查看清单</button>}
                                 {' '}
                                 <button className="small" title="只从列表里移除，不改动任何文件"
                                         onClick={async () => {

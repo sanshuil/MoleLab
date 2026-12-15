@@ -141,7 +141,58 @@ func newAppWatcher(a *App) *appWatcher {
 	w.probe = a.probeLeftovers
 	w.recheck = a.runLeftovers
 	w.notify = a.notifyLeftovers
+	w.reports = loadReports()
 	return w
+}
+
+func reportsPath() (string, error) {
+	dir, err := settingsDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "leftover-reports.json"), nil
+}
+
+// loadReports reads the reports kept from earlier runs, so a notification
+// clicked after MoleLab restarted still opens its list.
+func loadReports() []*LeftoverReport {
+	path, err := reportsPath()
+	if err != nil {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	var list []*LeftoverReport
+	if json.Unmarshal(data, &list) != nil {
+		return nil
+	}
+	out := list[:0]
+	for _, r := range list {
+		if r != nil && r.ID != "" && bundleIDPattern.MatchString(r.BundleID) {
+			out = append(out, r)
+		}
+	}
+	if len(out) > 20 {
+		out = out[:20]
+	}
+	return out
+}
+
+// saveReports writes the reports; callers hold w.mu.
+func (w *appWatcher) saveReportsLocked() {
+	path, err := reportsPath()
+	if err != nil {
+		return
+	}
+	data, err := json.Marshal(w.reports)
+	if err != nil {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(path), 0o755) == nil {
+		_ = writeFileAtomic(path, data)
+	}
 }
 
 // ---- settings ----
@@ -485,6 +536,9 @@ func (w *appWatcher) step(ctx context.Context) {
 		w.known = cur
 		w.mu.Unlock()
 		saveSnapshot(cur)
+		if w.app != nil && w.app.ctx != nil {
+			runtime.EventsEmit(w.app.ctx, "leftovers:changed") // the count is ready
+		}
 		return
 	}
 	changed := len(cur) != len(w.known)
@@ -593,6 +647,7 @@ func (w *appWatcher) settle(ctx context.Context, p pendingRemoval, cur map[strin
 	if len(w.reports) > 20 {
 		w.reports = w.reports[:20]
 	}
+	w.saveReportsLocked()
 	w.mu.Unlock()
 	if w.notify != nil {
 		w.notify(r)
@@ -791,7 +846,9 @@ func (a *App) initNotifications() bool {
 			if id == res.Response.ID {
 				return
 			}
+			runtime.Show(a.ctx) // brings the app forward when it was hidden
 			runtime.WindowShow(a.ctx)
+			runtime.WindowUnminimise(a.ctx)
 			runtime.EventsEmit(a.ctx, "nav", "uninstall")
 			runtime.EventsEmit(a.ctx, "leftovers:open", id)
 		})
@@ -850,13 +907,13 @@ func (a *App) startAppWatchIfEnabled() {
 
 // GetAppWatch reports whether the removal watch is on and whether macOS lets
 // MoleLab post notifications.
+// It never waits on macOS: the permission comes from a cache that a
+// background check refreshes, and a change is announced with leftovers:changed.
 func (a *App) GetAppWatch() AppWatchState {
 	s := AppWatchState{Enabled: loadSettings().AppWatch}
 	if a.ctx != nil && a.initNotifications() {
 		s.Available = true
-		if ok, err := runtime.CheckNotificationAuthorization(a.ctx); err == nil {
-			s.Notify = ok
-		}
+		s.Notify = a.cachedNotifyAuth()
 	}
 	if s.Enabled {
 		s.Watching = a.watcherInstance().watching()
@@ -864,8 +921,49 @@ func (a *App) GetAppWatch() AppWatchState {
 	return s
 }
 
+// cachedNotifyAuth returns the last known permission and starts a refresh.
+// Unknown counts as allowed, so the page does not flash a false warning.
+func (a *App) cachedNotifyAuth() bool {
+	a.authMu.Lock()
+	ok, known := a.authOK, a.authKnown
+	a.authMu.Unlock()
+	go a.refreshNotifyAuth(nil)
+	return ok || !known
+}
+
+// refreshNotifyAuth asks macOS for the permission (after request, when set)
+// and tells the page if the answer changed. One check runs at a time.
+func (a *App) refreshNotifyAuth(request func() (bool, error)) {
+	if a.ctx == nil {
+		return
+	}
+	a.authMu.Lock()
+	if a.authChecking && request == nil {
+		a.authMu.Unlock()
+		return
+	}
+	a.authChecking = true
+	a.authMu.Unlock()
+	if request != nil {
+		_, _ = request()
+	}
+	ok, err := runtime.CheckNotificationAuthorization(a.ctx)
+	a.authMu.Lock()
+	a.authChecking = false
+	changed := false
+	if err == nil {
+		changed = !a.authKnown || a.authOK != ok
+		a.authKnown, a.authOK = true, ok
+	}
+	a.authMu.Unlock()
+	if changed {
+		runtime.EventsEmit(a.ctx, "leftovers:changed")
+	}
+}
+
 // SetAppWatch turns the removal watch on or off and remembers the choice.
-// Turning it on asks macOS for notification permission once.
+// Turning it on starts watching right away and asks macOS for notification
+// permission in the background; the prompt can stay open for minutes.
 func (a *App) SetAppWatch(on bool) (AppWatchState, error) {
 	if on {
 		if err := a.requireRoot(); err != nil {
@@ -877,10 +975,13 @@ func (a *App) SetAppWatch(on bool) (AppWatchState, error) {
 	}
 	w := a.watcherInstance()
 	if on {
-		if a.ctx != nil && a.initNotifications() {
-			_, _ = runtime.RequestNotificationAuthorization(a.ctx)
-		}
 		w.start(a.ctx)
+		if a.ctx != nil && a.initNotifications() {
+			ctx := a.ctx
+			go a.refreshNotifyAuth(func() (bool, error) {
+				return runtime.RequestNotificationAuthorization(ctx)
+			})
+		}
 	} else {
 		w.stop()
 	}
@@ -931,6 +1032,7 @@ func (a *App) DismissLeftovers(id string) {
 	for i, r := range w.reports {
 		if r.ID == id {
 			w.reports = append(w.reports[:i], w.reports[i+1:]...)
+			w.saveReportsLocked()
 			break
 		}
 	}
@@ -1109,6 +1211,7 @@ func (a *App) TrashLeftovers(id string, paths []string) (TrashResult, error) {
 	r.Status = "done"
 	res := result
 	r.Result = &res
+	w.saveReportsLocked()
 	w.mu.Unlock()
 	return result, nil
 }

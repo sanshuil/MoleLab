@@ -37,6 +37,13 @@ type App struct {
 	notifyOnce  sync.Once
 	notifyReady bool
 	uninstallAt time.Time
+
+	// Last known notification permission. macOS can take seconds to answer,
+	// so the UI reads this cache and a background check refreshes it.
+	authMu       sync.Mutex
+	authKnown    bool
+	authOK       bool
+	authChecking bool
 }
 
 // NewApp creates the backend with safe mode on.

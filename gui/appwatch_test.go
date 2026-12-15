@@ -93,6 +93,56 @@ func TestAppWatchReportsRemovalAfterGrace(t *testing.T) {
 	}
 }
 
+// A report must outlive a restart: the notification can be clicked after
+// MoleLab quit and came back, and the list it names has to still open.
+func TestLeftoverReportsSurviveRestart(t *testing.T) {
+	root := t.TempDir()
+	app := makeApp(t, root, "Foo")
+	w, clock, notified, _ := testWatcher(t, []string{root}, map[string]string{"Foo.app": "com.example.foo"})
+	ctx := context.Background()
+	w.step(ctx)
+	os.RemoveAll(app) // our own temp fixture
+	w.step(ctx)
+	clock.t = clock.t.Add(25 * time.Second)
+	w.step(ctx)
+	if len(*notified) != 1 {
+		t.Fatalf("notified %d times, want 1", len(*notified))
+	}
+	id := (*notified)[0].ID
+
+	loaded := loadReports()
+	if len(loaded) != 1 || loaded[0].ID != id || loaded[0].Status != "pending" || len(loaded[0].Items) != 2 {
+		t.Fatalf("reloaded = %+v", loaded)
+	}
+
+	// A dismissed report stays gone after the next restart.
+	a := &App{}
+	a.watcher = &appWatcher{reports: loaded}
+	a.DismissLeftovers(id)
+	if got := loadReports(); len(got) != 0 {
+		t.Fatalf("after dismiss reloaded %d reports, want 0", len(got))
+	}
+}
+
+func TestLoadReportsDropsMalformedEntries(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	path, err := reportsPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	data := `[null,{"id":"","bundleId":"com.example.a"},{"id":"x1","bundleId":"bad id;rm"},{"id":"ok","bundleId":"com.example.ok","status":"pending"}]`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := loadReports()
+	if len(got) != 1 || got[0].ID != "ok" {
+		t.Fatalf("loaded = %+v", got)
+	}
+}
+
 func TestAppWatchStaysQuietForUpdatesMovesAndMoleUninstalls(t *testing.T) {
 	ctx := context.Background()
 
