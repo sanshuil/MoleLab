@@ -73,6 +73,13 @@ export interface WeChatScan {
     others: { name: string, size: number, note: string }[] | null
 }
 
+export interface WeChatAccess {
+    base: string
+    granted: boolean
+    installed: boolean
+    reason: string
+}
+
 export interface DupGroup {
     hash: string
     size: number
@@ -100,6 +107,8 @@ export interface ProcInfo {
 }
 
 export const api = {
+    wechatAccess: () => Go.WeChatAccess() as unknown as Promise<WeChatAccess>,
+    openPrivacySettings: () => Go.OpenPrivacySettings(),
     wechatScan: () => Go.WeChatScan() as unknown as Promise<WeChatScan>,
     wechatDups: async (minSize: number) => (await Go.WeChatDuplicates(minSize) ?? []) as DupGroup[],
     wechatTrash: (paths: string[]) => Go.WeChatTrash(paths) as unknown as Promise<TrashResult>,

@@ -185,6 +185,24 @@ export namespace main {
 	        this.logFailed = source["logFailed"];
 	    }
 	}
+	export class WeChatAccess {
+	    base: string;
+	    granted: boolean;
+	    installed: boolean;
+	    reason: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new WeChatAccess(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.base = source["base"];
+	        this.granted = source["granted"];
+	        this.installed = source["installed"];
+	        this.reason = source["reason"];
+	    }
+	}
 	export class WeChatFile {
 	    path: string;
 	    size: number;

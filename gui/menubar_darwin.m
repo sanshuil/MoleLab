@@ -30,14 +30,14 @@
 
 	WKWebViewConfiguration *config = [WKWebViewConfiguration new];
 	[config.userContentController addScriptMessageHandler:self name:@"molelab"];
-	self.web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 360, 520) configuration:config];
+	self.web = [[WKWebView alloc] initWithFrame:NSMakeRect(0, 0, 360, 220) configuration:config];
 	[self.web setValue:@NO forKey:@"drawsBackground"];
 
 	NSViewController *controller = [NSViewController new];
 	controller.view = self.web;
 	self.popover = [NSPopover new];
 	self.popover.contentViewController = controller;
-	self.popover.contentSize = NSMakeSize(360, 520);
+	self.popover.contentSize = NSMakeSize(360, 220);
 	self.popover.behavior = NSPopoverBehaviorTransient;
 	self.popover.delegate = self;
 

@@ -312,6 +312,48 @@ func whitelisted(path string, patterns []string) bool {
 }
 
 // WeChatScan lists the WeChat media files. Read-only.
+// WeChatAccess reports whether MoleLab can read the WeChat container, so the
+// page can guide the user before attempting a full scan. It reads one directory
+// entry and never writes. macOS blocks reading another app's container until the
+// user grants Full Disk Access; that permission cannot be requested with a
+// prompt, so the only recourse is to point the user at System Settings.
+type WeChatAccess struct {
+	Base      string `json:"base"`
+	Granted   bool   `json:"granted"`
+	Installed bool   `json:"installed"`
+	Reason    string `json:"reason"`
+}
+
+func (a *App) WeChatAccess() WeChatAccess {
+	base, err := wechatBase()
+	if err != nil {
+		return WeChatAccess{Reason: err.Error()}
+	}
+	res := WeChatAccess{Base: base}
+	switch _, err := os.ReadDir(base); {
+	case err == nil:
+		res.Granted, res.Installed = true, true
+	case errors.Is(err, fs.ErrPermission):
+		// EPERM from a container we may not read: the path is there behind the
+		// TCC wall, the user just has not granted Full Disk Access yet.
+		res.Installed = true
+		res.Reason = "没有权限读取微信目录。请在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里允许 MoleLab，然后重新打开 MoleLab。"
+	case errors.Is(err, fs.ErrNotExist):
+		res.Reason = "没有找到微信 4.x 的存储目录，请确认已安装并登录微信 4.x。"
+	default:
+		res.Reason = err.Error()
+	}
+	return res
+}
+
+// OpenPrivacySettings opens the Full Disk Access pane in System Settings. The
+// user must add MoleLab there and relaunch; Full Disk Access takes effect only
+// after a restart and can never be granted by the app itself.
+func (a *App) OpenPrivacySettings() error {
+	return exec.Command("/usr/bin/open",
+		"x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles").Start()
+}
+
 func (a *App) WeChatScan() (WeChatScanResult, error) {
 	base, err := wechatBase()
 	if err != nil {

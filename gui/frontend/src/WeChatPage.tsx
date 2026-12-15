@@ -1,5 +1,5 @@
 import {useEffect, useMemo, useRef, useState} from 'react'
-import {api, bytes, DupGroup, errText, TrashResult, WeChatFile, WeChatScan} from './api'
+import {api, bytes, DupGroup, errText, TrashResult, WeChatAccess, WeChatFile, WeChatScan} from './api'
 import {Confirm, Icon} from './ui'
 
 type Cat = 'doc' | 'image' | 'video' | 'audio' | 'archive' | 'other'
@@ -60,6 +60,7 @@ export default function WeChatPage({safeMode, forced, active, onReadOnly}: {
     safeMode: boolean; forced: boolean; active: boolean; onReadOnly: (on: boolean) => void
 }) {
     const [scan, setScan] = useState<WeChatScan | null>(null)
+    const [access, setAccess] = useState<WeChatAccess | null>(null)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [aliases, setAliases] = useState<Record<string, string>>({})
@@ -109,11 +110,25 @@ export default function WeChatPage({safeMode, forced, active, onReadOnly}: {
         }
     }
 
+    // Reading another app's container needs Full Disk Access, which cannot be
+    // requested with a prompt. Probe first so the page can guide the user to
+    // System Settings instead of failing a scan.
+    const probe = async () => {
+        setError('')
+        try {
+            const a = await api.wechatAccess()
+            setAccess(a)
+            if (a.granted) load()
+        } catch (e) {
+            setError(errText(e))
+        }
+    }
+
     // Scanning only reads directory entries, so it is safe to start on first visit.
     useEffect(() => {
         if (active && !started.current) {
             started.current = true
-            load()
+            probe()
         }
     }, [active])
 
@@ -354,7 +369,7 @@ export default function WeChatPage({safeMode, forced, active, onReadOnly}: {
                     {!isFileView && <span className="grow"/>}
                     {loading
                         ? <button onClick={() => api.cancelJob('wechat-scan')}>取消扫描</button>
-                        : <button className="primary with-ico" onClick={load}><Icon name="refresh" size={14}/>重新扫描</button>}
+                        : <button className="primary with-ico" onClick={probe}><Icon name="refresh" size={14}/>重新扫描</button>}
                 </div>
 
                 {error && <div className="error wx-banner">{error}</div>}
@@ -368,7 +383,23 @@ export default function WeChatPage({safeMode, forced, active, onReadOnly}: {
                     {result.logFailed && ' ⚠ Mole 操作日志写入失败，这次没有留下记录。'}
                 </div>}
 
-                {!scan && <div className="wx-empty grow">
+                {!scan && access && !access.granted && <div className="wx-empty grow wx-perm">
+                    {access.installed ? <>
+                        <h2>需要「完全磁盘访问权限」</h2>
+                        <p>MoleLab 要读取微信收到的图片、视频和文件来统计和清理。macOS 默认禁止应用访问其他 App 的数据，所以需要你手动授权——这个权限没法由应用弹窗申请。</p>
+                        <p>在打开的设置里把 <b>MoleLab</b> 勾上，然后<b>重新打开 MoleLab</b>（完全磁盘访问权限授权后必须重启应用才生效）。</p>
+                        <div className="wx-perm-actions">
+                            <button className="primary" onClick={() => api.openPrivacySettings().catch(fail)}>打开系统设置</button>
+                            <button onClick={probe}>我已授权，重试</button>
+                        </div>
+                    </> : <>
+                        <h2>没有找到微信 4.x 的存储</h2>
+                        <p>{access.reason}</p>
+                        <button onClick={probe}>重试</button>
+                    </>}
+                </div>}
+
+                {!scan && (!access || access.granted) && <div className="wx-empty grow">
                     {loading ? '正在扫描微信文件…（只读取目录，不改动任何文件）' : '还没有扫描结果，点右上角「重新扫描」。'}
                 </div>}
 

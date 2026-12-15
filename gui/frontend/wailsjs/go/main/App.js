@@ -30,6 +30,10 @@ export function ListProcesses() {
   return window['go']['main']['App']['ListProcesses']();
 }
 
+export function OpenPrivacySettings() {
+  return window['go']['main']['App']['OpenPrivacySettings']();
+}
+
 export function PreviewClean() {
   return window['go']['main']['App']['PreviewClean']();
 }
@@ -72,6 +76,10 @@ export function TermStop(arg1) {
 
 export function TermWrite(arg1, arg2) {
   return window['go']['main']['App']['TermWrite'](arg1, arg2);
+}
+
+export function WeChatAccess() {
+  return window['go']['main']['App']['WeChatAccess']();
 }
 
 export function WeChatAliases() {

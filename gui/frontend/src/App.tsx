@@ -69,7 +69,7 @@ export default function App() {
                             onReadOnly={on => on ? setSafe(true) : setAskUnlock(true)}/>,
         analyze: <AnalyzePage home={config?.home ?? ''}/>,
         clean: <CleanPage safeMode={safeMode} run={run}/>,
-        uninstall: <UninstallPage safeMode={safeMode} run={run}/>,
+        uninstall: <UninstallPage safeMode={safeMode} run={run} active={page === 'uninstall'}/>,
         maintain: <MaintainPage safeMode={safeMode} run={run}/>,
         history: <HistoryPage active={page === 'history'}/>,
     }

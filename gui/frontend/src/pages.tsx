@@ -1,5 +1,6 @@
 import {useEffect, useRef, useState} from 'react'
-import {api, AppRow, CleanPreview, errText, TaskKind} from './api'
+import {api, AppRow, bytes, CleanPreview, errText, TaskKind} from './api'
+import {Empty, Icon, RevealButton} from './ui'
 
 export type RunTask = (kind: TaskKind, arg: string, dryRun: boolean, title: string) => void
 
@@ -8,11 +9,11 @@ interface PageProps {
     run: RunTask
 }
 
-function RealButton({safeMode, onClick, children}: {
-    safeMode: boolean; onClick: () => void; children: React.ReactNode
+function RealButton({safeMode, onClick, children, small}: {
+    safeMode: boolean; onClick: () => void; children: React.ReactNode; small?: boolean
 }) {
     return (
-        <button className="danger" disabled={safeMode} onClick={onClick}
+        <button className={small ? 'danger small' : 'danger'} disabled={safeMode} onClick={onClick}
                 title={safeMode ? '安全模式开启中，只能预览。在左下角关闭安全模式后才能真实执行。' : ''}>
             {children}
         </button>
@@ -62,6 +63,9 @@ export function CleanPage({safeMode, run}: PageProps) {
             </div>
             {error && <div className="error">{error}</div>}
             {loading && <pre className="log">{lines.slice(-14).join('\n') || '正在启动…'}</pre>}
+            {!preview && !loading && !error && <Empty icon="broom" title="还没有扫描">
+                <p>预览会列出 Mole 认为可以安全清理的缓存、日志和临时文件，以及各自的大小。预览不删除任何东西；看过清单再决定是否执行。</p>
+            </Empty>}
 
             {preview && <>
                 <div className="summary">
@@ -71,21 +75,20 @@ export function CleanPage({safeMode, run}: PageProps) {
                 {sections.length === 0 && <div className="muted">没有可清理的项目。</div>}
                 {sections.map(s => (
                     <div className="card" key={s.name}>
-                        <div className="card-head" onClick={() => setOpenSection(openSection === s.name ? null : s.name)}>
-                            <span>{openSection === s.name ? '▾' : '▸'} {s.name}</span>
+                        <button className={openSection === s.name ? 'card-head open' : 'card-head'}
+                                aria-expanded={openSection === s.name}
+                                onClick={() => setOpenSection(openSection === s.name ? null : s.name)}>
+                            <Icon name="chevron" size={14}/>
+                            <span className="grow">{s.name}</span>
                             <span className="muted">{s.items.length} 项</span>
-                        </div>
+                        </button>
                         {openSection === s.name && <table className="table">
                             <tbody>
                             {s.items.map(item => (
                                 <tr key={item.path}>
                                     <td className="name" title={item.path}>{item.path}</td>
                                     <td className="num">{item.size}</td>
-                                    <td className="num">
-                                        <button className="small" onClick={() => api.reveal(item.path).catch(() => {
-                                        })}>在 Finder 中显示
-                                        </button>
-                                    </td>
+                                    <td className="num act"><RevealButton path={item.path}/></td>
                                 </tr>
                             ))}
                             </tbody>
@@ -104,8 +107,9 @@ export function CleanPage({safeMode, run}: PageProps) {
     )
 }
 
-export function UninstallPage({safeMode, run}: PageProps) {
+export function UninstallPage({safeMode, run, active}: PageProps & { active: boolean }) {
     const [apps, setApps] = useState<AppRow[] | null>(null)
+    const loaded = useRef(false)
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [query, setQuery] = useState('')
@@ -122,6 +126,14 @@ export function UninstallPage({safeMode, run}: PageProps) {
         }
     }
 
+    // `mo uninstall --list` only reads, so the list loads on the first visit.
+    useEffect(() => {
+        if (active && !loaded.current) {
+            loaded.current = true
+            load()
+        }
+    }, [active])
+
     const q = query.trim().toLowerCase()
     const shown = (apps ?? []).filter(a => !q || a.name.toLowerCase().includes(q) || a.bundle_id.toLowerCase().includes(q))
     return (
@@ -134,10 +146,11 @@ export function UninstallPage({safeMode, run}: PageProps) {
                 <button className="primary" onClick={load} disabled={loading}>
                     {apps ? '刷新应用列表' : '读取应用列表'}
                 </button>
-                {loading && <span className="muted">正在扫描已安装应用…</span>}
                 <input className="grow" placeholder="搜索名称或 Bundle ID" value={query}
                        onChange={e => setQuery(e.target.value)}/>
             </div>
+            {loading && !apps && <div className="muted">正在读取已安装的应用…</div>}
+            {apps && <div className="muted">{q ? `${shown.length} / ${apps.length}` : apps.length} 个应用</div>}
             {error && <div className="error">{error}</div>}
             {apps && <table className="table">
                 <thead>
@@ -162,7 +175,7 @@ export function UninstallPage({safeMode, run}: PageProps) {
                                 预览卸载
                             </button>
                             {' '}
-                            <RealButton safeMode={safeMode}
+                            <RealButton safeMode={safeMode} small
                                         onClick={() => run('uninstall', a.uninstall_name, false, `卸载 ${a.name}`)}>
                                 卸载…
                             </RealButton>
@@ -170,7 +183,7 @@ export function UninstallPage({safeMode, run}: PageProps) {
                     </tr>
                 ))}
                 {shown.length === 0 && <tr>
-                    <td className="muted">没有匹配的应用</td>
+                    <td className="muted" colSpan={5}>{apps.length ? '没有匹配的应用' : '没有找到可卸载的应用'}</td>
                 </tr>}
                 </tbody>
             </table>}
@@ -206,10 +219,40 @@ export function MaintainPage({safeMode, run}: PageProps) {
     )
 }
 
+// Command names as Mole writes them; a "-dry-run" suffix marks a preview.
+const COMMANDS: Record<string, string> = {
+    clean: '清理', uninstall: '卸载', optimize: '系统优化', purge: '构建产物清理', installer: '安装包清理',
+    update: '更新 Mole', remove: '移除 Mole', analyze: '磁盘分析', wechat: '微信文件', touchid: 'Touch ID',
+}
+
+function commandLabel(raw: string) {
+    const dry = raw.endsWith('-dry-run')
+    const base = dry ? raw.slice(0, -'-dry-run'.length) : raw
+    return <>{COMMANDS[base] ?? base}{dry && <span className="badge">预览</span>}</>
+}
+
+function actionsLabel(a: any) {
+    const parts: [string, number | undefined, string?][] = [
+        ['移除', a?.removed], ['进废纸篓', a?.trashed], ['重建', a?.rebuilt], ['跳过', a?.skipped], ['失败', a?.failed, 'fail'],
+    ]
+    const shown = parts.filter(([, n]) => n)
+    if (!shown.length) return <span className="muted">--</span>
+    return <>{shown.map(([label, n, cls], i) => (
+        <span key={label} className={cls}>{i ? ' · ' : ''}{label} {n}</span>
+    ))}</>
+}
+
+const DELETE_STATUS: Record<string, string> = {
+    'ok': '完成', 'dry-run': '仅预览', 'trash-failed': '移入废纸篓失败', 'rejected': '已拒绝',
+    'privacy-denied': '没有权限', 'identity-changed': '文件已变化，未处理', 'mutable-parent': '路径不安全，未处理',
+}
+const DELETE_FAILED = new Set(['trash-failed', 'rejected', 'privacy-denied', 'identity-changed', 'mutable-parent',
+    'invalid-mode', 'failed'])
+const DELETE_MODE: Record<string, string> = {permanent: '直接删除', trash: '废纸篓'}
+
 export function HistoryPage({active}: { active: boolean }) {
     const [data, setData] = useState<any>(null)
     const [error, setError] = useState('')
-    const loaded = useRef(false)
 
     const load = async () => {
         setError('')
@@ -219,11 +262,9 @@ export function HistoryPage({active}: { active: boolean }) {
             setError(errText(e))
         }
     }
+    // Re-read on every visit: a clean or a WeChat cleanup may have just run.
     useEffect(() => {
-        if (active && !loaded.current) {
-            loaded.current = true
-            load()
-        }
+        if (active) load()
     }, [active])
 
     const sessions: any[] = data?.sessions ?? []
@@ -244,17 +285,17 @@ export function HistoryPage({active}: { active: boolean }) {
                     <th>开始</th>
                     <th className="num">项目</th>
                     <th className="num">大小</th>
-                    <th className="num">移除 / 进废纸篓 / 跳过 / 失败</th>
+                    <th>结果</th>
                 </tr>
                 </thead>
                 <tbody>
                 {sessions.map((s, i) => (
                     <tr key={i}>
-                        <td>{s.command}</td>
-                        <td>{s.started_at}</td>
+                        <td className="nowrap">{commandLabel(String(s.command ?? ''))}</td>
+                        <td className="nowrap">{s.started_at}</td>
                         <td className="num">{s.items}</td>
                         <td className="num">{s.size}</td>
-                        <td className="num">{s.actions?.removed} / {s.actions?.trashed} / {s.actions?.skipped} / {s.actions?.failed}</td>
+                        <td className="nowrap">{actionsLabel(s.actions)}</td>
                     </tr>
                 ))}
                 </tbody>
@@ -274,9 +315,10 @@ export function HistoryPage({active}: { active: boolean }) {
                 {deletions.map((d, i) => (
                     <tr key={i}>
                         <td className="nowrap">{d.timestamp}</td>
-                        <td>{d.mode}</td>
-                        <td>{d.status}</td>
-                        <td className="num">{d.size_kb == null ? '--' : `${d.size_kb} KB`}</td>
+                        <td className="nowrap">{DELETE_MODE[d.mode] ?? d.mode}</td>
+                        <td className={DELETE_FAILED.has(d.status) ? 'nowrap fail' : 'nowrap'}>
+                            {DELETE_STATUS[d.status] ?? d.status}</td>
+                        <td className="num">{typeof d.size_kb === 'number' ? bytes(d.size_kb * 1024) : '--'}</td>
                         <td className="name" title={d.path}>{d.path}</td>
                     </tr>
                 ))}

@@ -32,7 +32,7 @@
     }
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; background: transparent; }
+html, body { margin: 0; background: transparent; overflow: hidden; }
 body {
     width: 360px;
     color: var(--ink);
@@ -128,6 +128,7 @@ function render() {
     const pct = snap.total ? Math.round(snap.used * 100 / snap.total) : 0
     const level = pct >= 90 ? '紧张' : pct >= 75 ? '偏高' : '正常'
     const mark = pct >= 90 ? '▲' : pct >= 75 ? '◆' : '✓'
+    const tone = pct >= 90 ? 'var(--critical)' : pct >= 75 ? 'var(--warning)' : 'var(--meter)'
     const c = 2 * Math.PI * 9
     const clean = snap.cleanable || []
     const live = new Set(clean.map(it => it.procs[0].pid))
@@ -146,12 +147,12 @@ function render() {
         <strong>MoleLab</strong><span class="grow"></span>
         <span class="ring" title="内存占用 ${level}">
             <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--track)" stroke-width="3.5"/>
-            <circle cx="12" cy="12" r="9" fill="none" stroke="var(--meter)" stroke-width="3.5" stroke-linecap="round"
+            <circle cx="12" cy="12" r="9" fill="none" stroke="${tone}" stroke-width="3.5" stroke-linecap="round"
                 stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/></svg>${pct}%</span>
     </div>
     <div class="used">已用 <b>${gb(snap.used)}</b> / ${gb(snap.total)} GB
         <span class="grow"></span>${mark} ${level} · 可用 ${gb(Math.max(0, snap.total - snap.used))} GB</div>
-    <div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>
+    <div class="bar"><i style="width:${Math.min(100, pct)}%;background:${tone}"></i></div>
 
     <div class="sec"><strong>可清理</strong><span class="n">${clean.length}</span>
         ${clean.length ? `<a id="all">${all ? '取消全选' : '全选'}</a>` : ''}</div>

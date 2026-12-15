@@ -16,6 +16,8 @@ export function ListApps():Promise<string>;
 
 export function ListProcesses():Promise<Array<main.ProcInfo>>;
 
+export function OpenPrivacySettings():Promise<void>;
+
 export function PreviewClean():Promise<main.CleanPreview>;
 
 export function PreviewWeChatFile(arg1:string):Promise<void>;
@@ -37,6 +39,8 @@ export function TermStart(arg1:string,arg2:string,arg3:boolean,arg4:number,arg5:
 export function TermStop(arg1:number):Promise<void>;
 
 export function TermWrite(arg1:number,arg2:string):Promise<void>;
+
+export function WeChatAccess():Promise<main.WeChatAccess>;
 
 export function WeChatAliases():Promise<Record<string, string>>;
 

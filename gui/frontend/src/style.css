@@ -99,6 +99,10 @@ code {
 a {
     color: var(--ink);
     cursor: pointer;
+    text-decoration: none;
+}
+
+a:hover {
     text-decoration: underline;
     text-decoration-color: var(--ink-2);
 }
@@ -217,6 +221,92 @@ button.small {
     font-size: 12px;
 }
 
+button.icon.small {
+    width: 26px;
+    height: 24px;
+    padding: 0;
+    vertical-align: middle;
+}
+
+.table td.act {
+    width: 1%;
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+.table .fail, .fail {
+    color: var(--critical);
+}
+
+.table .badge {
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--ink-2);
+}
+
+.entry {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.entry .ico {
+    flex: none;
+    color: var(--ink-2);
+}
+
+a.entry:hover .ico {
+    color: var(--ink);
+}
+
+.empty {
+    margin: 28px auto 0;
+    max-width: 520px;
+    padding: 34px 28px;
+    text-align: center;
+    color: var(--ink-2);
+    border: 1px dashed var(--hairline);
+    border-radius: 12px;
+}
+
+.empty h2 {
+    margin: 10px 0 6px;
+    color: var(--ink);
+}
+
+.empty p {
+    margin: 0;
+    line-height: 1.6;
+}
+
+.empty-icon {
+    display: inline-grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+
+.places {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.places button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.places .ico {
+    color: var(--ink-2);
+}
+
 button.nav {
     display: flex;
     align-items: center;
@@ -274,9 +364,29 @@ input {
 
 .tiles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     margin-top: 16px;
+}
+
+@media (max-width: 1060px) {
+    .tiles {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+/* The health score is the headline: one tall tile, so the other six sit in
+   two even rows beside it instead of leaving one tile alone on a third row. */
+.tile-hero {
+    grid-row: span 2;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+}
+
+.tile-hero .tile-value {
+    font-size: 44px;
+    line-height: 1.1;
 }
 
 .tile, .card {
@@ -319,7 +429,15 @@ input {
     height: 100%;
     border-radius: 3px;
     background: var(--meter);
-    transition: width 0.4s;
+    transition: width 0.4s, background-color 0.4s;
+}
+
+.meter-fill.warn {
+    background: var(--warning);
+}
+
+.meter-fill.crit {
+    background: var(--critical);
 }
 
 .level {
@@ -355,9 +473,32 @@ input {
 
 .card-head {
     display: flex;
-    justify-content: space-between;
-    padding: 9px 14px;
-    cursor: pointer;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 14px;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    text-align: left;
+    font-weight: 500;
+}
+
+.card-head .ico {
+    color: var(--ink-2);
+    transition: transform 0.15s;
+}
+
+.card-head.open .ico {
+    transform: rotate(90deg);
+}
+
+.card-head.open {
+    border-bottom: 1px solid var(--hairline);
+}
+
+.card .table td:first-child {
+    padding-left: 36px;
 }
 
 .summary {
@@ -617,6 +758,16 @@ button.nav.active .ico {
     background: transparent;
     font-size: 12px;
     color: var(--ink-2);
+}
+
+.seg-inline {
+    flex: none;
+}
+
+.seg-inline button {
+    flex: none;
+    padding: 4px 12px;
+    font-size: 13px;
 }
 
 .seg button.active {
@@ -911,6 +1062,25 @@ button.linkish {
     padding: 60px 22px;
     text-align: center;
     color: var(--ink-2);
+}
+
+.wx-perm h2 {
+    margin: 0 0 10px;
+    font-size: 17px;
+    color: var(--ink);
+}
+
+.wx-perm p {
+    max-width: 460px;
+    margin: 0 auto 8px;
+    line-height: 1.6;
+}
+
+.wx-perm-actions {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
 }
 
 .wx-pad {

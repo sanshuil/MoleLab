@@ -80,8 +80,10 @@ export default function ProcessPage({safeMode, active}: { safeMode: boolean; act
                 macOS 没有真正有效的「一键清内存」；能腾出内存的做法是退出占用大的应用。这里列出内存大户，由你决定退出哪个。
             </div>
             <div className="row wrap">
-                <button className={grouped ? 'tab active' : 'tab'} onClick={() => setGrouped(true)}>按应用合并</button>
-                <button className={!grouped ? 'tab active' : 'tab'} onClick={() => setGrouped(false)}>全部进程</button>
+                <div className="seg seg-inline" role="group" aria-label="显示方式">
+                    <button className={grouped ? 'active' : ''} onClick={() => setGrouped(true)}>按应用合并</button>
+                    <button className={!grouped ? 'active' : ''} onClick={() => setGrouped(false)}>全部进程</button>
+                </div>
                 <select value={sortKey} onChange={e => setSortKey(e.target.value as SortKey)}>
                     <option value="rss">按内存排序</option>
                     <option value="cpu">按 CPU 排序</option>

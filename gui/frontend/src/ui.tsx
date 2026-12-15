@@ -1,8 +1,17 @@
-import type {ReactNode} from 'react'
+import {ReactNode, useEffect} from 'react'
+import {api} from './api'
 
 export function Confirm({title, body, okLabel, onOk, onCancel}: {
     title: string; body: ReactNode; okLabel: string; onOk: () => void; onCancel: () => void
 }) {
+    // Escape always means "no": the safe answer is one key away.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onCancel()
+        }
+        window.addEventListener('keydown', onKey)
+        return () => window.removeEventListener('keydown', onKey)
+    }, [onCancel])
     return (
         <div className="overlay">
             <div className="dialog">
@@ -39,7 +48,34 @@ const ICONS: Record<string, ReactNode> = {
     trash: <><path d="M3.500 5h11M7 5V3h4v2M5 5l.700 10h6.600L13 5"/></>,
     wrench: <><path d="M11.500 2.500a3.500 3.500 0 0 0-3.300 4.700L3 12.400 5.600 15l5.200-5.200a3.500 3.500 0 0 0 4.700-3.300l-2.200 2.200-2.300-.700-.700-2.300z"/></>,
     clock: <><circle cx="9" cy="9" r="6.500"/><path d="M9 5.500V9l2.500 1.500"/></>,
+    chevron: <><path d="m7 4.500 4.500 4.500L7 13.500"/></>,
+    home: <><path d="M3 8.500 9 3.500l6 5V15H3z"/><path d="M7.500 15v-4h3v4"/></>,
+    download: <><path d="M9 3v8M5.800 8 9 11.200 12.200 8"/><path d="M3.500 13.500v1.500h11v-1.500"/></>,
+    apps: <><rect x="3" y="3" width="5" height="5" rx="1.200"/><rect x="10" y="3" width="5" height="5" rx="1.200"/><rect x="3" y="10" width="5" height="5" rx="1.200"/><rect x="10" y="10" width="5" height="5" rx="1.200"/></>,
     broom: <><path d="M11 2.500 9 8M5 8h8l1.500 7.500h-11z"/><path d="M7.500 15.500v-3M10.500 15.500v-3"/></>,
+}
+
+// "Show in Finder" on a row: an icon button, so long tables are not a column
+// of identical labels. The person decides in Finder what to do with the item.
+export function RevealButton({path}: { path: string }) {
+    return (
+        <button className="icon small" title="在 Finder 中显示" aria-label="在 Finder 中显示"
+                onClick={() => api.reveal(path).catch(() => {
+                })}>
+            <Icon name="folder"/>
+        </button>
+    )
+}
+
+// What a page shows before it has anything to list.
+export function Empty({icon, title, children}: { icon: string; title: string; children?: ReactNode }) {
+    return (
+        <div className="empty">
+            <span className="empty-icon"><Icon name={icon} size={22}/></span>
+            <h2>{title}</h2>
+            {children}
+        </div>
+    )
 }
 
 export function Icon({name, size = 16}: { name: string; size?: number }) {

@@ -337,3 +337,36 @@ func TestMirroredMoleRulesStillMatchUpstream(t *testing.T) {
 	// moleWhitelist
 	has("lib/manage/whitelist.sh", `"$HOME/.config/mole/whitelist"`)
 }
+
+// The access probe has to tell "not allowed" from "not installed": the first
+// gets the Full Disk Access guidance, the second must not send anyone to
+// System Settings for a folder that is not there.
+func TestWeChatAccessTellsDeniedFromMissing(t *testing.T) {
+	app := &App{}
+	root := t.TempDir()
+
+	readable := filepath.Join(root, "ok")
+	if err := os.Mkdir(readable, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(wechatDirEnv, readable)
+	if got := app.WeChatAccess(); !got.Granted || !got.Installed || got.Reason != "" {
+		t.Fatalf("readable dir: %+v", got)
+	}
+
+	t.Setenv(wechatDirEnv, filepath.Join(root, "missing"))
+	if got := app.WeChatAccess(); got.Granted || got.Installed || got.Reason == "" {
+		t.Fatalf("missing dir: %+v", got)
+	}
+
+	locked := filepath.Join(root, "locked")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o755) })
+	t.Setenv(wechatDirEnv, locked)
+	got := app.WeChatAccess()
+	if got.Granted || !got.Installed || !strings.Contains(got.Reason, "完全磁盘访问权限") {
+		t.Fatalf("unreadable dir: %+v", got)
+	}
+}
