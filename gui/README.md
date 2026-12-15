@@ -20,10 +20,11 @@ Mole 的桌面界面，Wails（Go + React）。界面本身不删除任何文件
 | 磁盘分析 | `bin/analyze-go --json <路径>` | 否，没有删除按钮，只能「在 Finder 中显示」 |
 | 清理 | 预览：`mole clean --dry-run`；执行：终端里 `mole clean` | 预览否；执行是 |
 | 卸载应用 | 列表：`mole uninstall --list`；终端里 `mole uninstall [--dry-run] <名称>` | 预览否；执行是 |
+| 卸载残留提醒 | 监视 `/Applications` 和 `~/Applications`，应用被拖进废纸篓后用 Mole 的卸载规则（`leftovers.sh`）按 Bundle ID 查找残留并发通知；默认关闭，在「卸载应用」页打开 | 查找否；确认后「移到废纸篓」是 |
 | 维护 | 终端里 `mole optimize` / `mole purge`（可加 `--dry-run`） | 预览否；执行是 |
 | 操作历史 | `mole history --json` | 否 |
 | 微信文件 | 应用自己扫描 `xwechat_files/<账号>/msg/{attach,video,file}` | 扫描、筛选、查重否；「移到废纸篓」是 |
-| 进程与内存 | `ps` | 列表否；「退出 / 强制结束」是 |
+| 进程与内存 | `ps`；退出走 AppKit `terminate`（无窗口的进程用 SIGTERM），强制结束用 SIGKILL | 列表否；「退出 / 强制结束」是 |
 
 ## 安全设计
 
@@ -38,7 +39,9 @@ Mole 的桌面界面，Wails（Go + React）。界面本身不删除任何文件
 - 微信文件页只列出并只允许处理 `msg/attach`、`msg/video`、`msg/file` 下的普通文件。每个路径在移动前都重新校验（`resolveWeChatTarget`）：数据库、配置、符号链接、`..` 一律拒绝，一个不合格就整批拒绝。
 - 删除只有「移到废纸篓」（系统 API，可恢复），没有直接删除。安全模式下按钮只做校验和统计。微信运行时拒绝真实删除。记录按 Mole 的格式写进 `~/Library/Logs/mole/operations.log` 和 `deletions.log`，在「操作历史」（`mo history`）里显示为 `wechat` 会话。
 - 微信的联系人库是加密的，聊天只能显示编号；可以手动命名，名称存在 `~/Library/Application Support/MoleLab/wechat-aliases.json`。只有图片按聊天分目录。
-- 进程页不能结束系统进程、其他用户的进程和 MoleLab 自身；安全模式下不能结束任何进程。
+- 进程页不能结束系统进程、其他用户的进程、MoleLab 自身和它正在运行的任务；安全模式下不能结束任何进程。
+- 进程页按应用合并（同一个 `.app` 的辅助进程归到一起），可展开、排序。右键或「⋯」：退出、强制结束、退出整个应用、在 Finder 中显示、只看该应用、复制 PID / 路径；选中后 ⌫ 退出，⌥⌫ 强制结束，都要再确认。
+- 「退出」先像程序坞那样请应用正常退出（`NSRunningApplication terminate`），不是应用的进程才发 SIGTERM。按应用退出（`QuitApp`）只处理该应用未受保护的进程，执行前重新读取进程列表核对 PID 与名称。
 - 首次扫描微信目录时 macOS 可能弹出「访问其他 App 的数据」的授权。
 
 ## 运行
@@ -65,6 +68,8 @@ MOLELAB_FORCE_DRY_RUN=1 ./build/bin/molelab.app/Contents/MacOS/molelab
 - 启动后菜单栏会出现一个内存图标和占用百分比（每 15 秒刷新）。点开是一个面板：已用内存、「可清理」的闲置开发进程、占用最高的应用、系统关键进程。
 - 「可清理」的判定很窄：不属于任何应用、不是 launchd 任务的脚本进程（node、python、bun、deno、ruby、php），并且工作目录已被删除，或者已脱离终端、运行超过 1 小时且空闲。拿不准的一律不列。
 - 默认不勾选任何一项；结束要点两次确认，发送的是普通退出信号。安全模式开启时面板只能看，不能结束进程。
+- 「占用最高的应用」可在内存 / CPU 之间切换。点一行打开主窗口的进程页并只显示该应用；右键或「⋯」可退出、强制结束（再点一次确认，5 秒后自动取消）。
+- 顶部有清理、磁盘、卸载、状态的快捷入口；有待处理的卸载残留时「卸载」显示角标。
 - 关闭主窗口后 MoleLab 留在菜单栏；用 ⌘Q 或面板里的「退出」退出。设置 `MOLELAB_NO_MENUBAR=1` 可以不显示菜单栏图标。
 - 外观支持浅色和深色，默认跟随系统，可在侧边栏底部切换。
 

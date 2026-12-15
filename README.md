@@ -20,7 +20,7 @@
 
 </div>
 
-> **English**: MoleLab is an unofficial macOS desktop app for [Mole](https://github.com/tw93/Mole). It bundles the Mole CLI and drives it from a window: status, disk analysis, cleanup, uninstall, a WeChat file cleaner and a menu bar memory panel. Safe mode is on at every launch, so everything is a preview until you turn it off. [Download](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip) (universal, macOS 12+, not notarized: right-click → Open on first launch).
+> **English**: MoleLab is an unofficial macOS desktop app for [Mole](https://github.com/tw93/Mole). It bundles the Mole CLI and drives it from a window: status, disk analysis, cleanup, uninstall, a WeChat file cleaner, a process page with right-click quit, leftover reminders after you trash an app, and a menu bar panel. Safe mode is on at every launch, so everything is a preview until you turn it off. [Download](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip) (universal, macOS 12+, not notarized: right-click → Open on first launch).
 
 ## ✨ 关于本项目
 
@@ -35,13 +35,13 @@ MoleLab 是 [tw93/Mole](https://github.com/tw93/Mole) 的非官方 fork，在 [`
 | 系统状态 | CPU、内存、磁盘、电池、网络和健康分 | `mo status --json` |
 | 磁盘分析 | 逐层查看哪个目录占空间，只能「在 Finder 中显示」，没有删除按钮 | `mo analyze --json` |
 | 清理 | 先列出会清理的每一项和大小，确认后才执行 | `mo clean --dry-run` → `mo clean` |
-| 卸载应用 | 连同偏好设置、缓存等残留一起卸载，可先预览 | `mo uninstall` |
+| 卸载应用 | 连同偏好设置、缓存等残留一起卸载，可先预览；把应用拖进废纸篓后可发通知提醒清理残留 | `mo uninstall` |
 | 维护 | 系统维护任务、项目构建产物清理 | `mo optimize` / `mo purge` |
 | 操作历史 | 每一次删除的时间、路径和大小 | `mo history --json` |
 | 微信文件 | 按时间、会话、大小、类型筛选收到的图片、视频、文件，查找重复文件 | MoleLab 自己扫描，只移到废纸篓 |
-| 进程与内存 | 查看占用最高的进程，退出闲置进程 | `ps` |
+| 进程与内存 | 按应用合并查看进程，右键退出、强制结束、在 Finder 中显示或复制 PID / 路径 | `ps` |
 
-另外还有**菜单栏内存面板**（内存占用、占用最高的应用、闲置的开发进程），以及跟随系统的**浅色 / 深色模式**。
+另外还有**菜单栏面板**：内存占用、按内存或 CPU 排列的应用（可直接退出，或点开在主窗口查看）、闲置的开发进程、常用页面快捷入口和卸载残留提醒；界面跟随系统的**浅色 / 深色模式**。
 
 ## 🛡️ 默认安全
 
