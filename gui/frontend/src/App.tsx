@@ -6,7 +6,7 @@ import {CleanPage, HistoryPage, MaintainPage, RunTask, UninstallPage} from './pa
 import TerminalPanel from './TerminalPanel'
 import WeChatPage from './WeChatPage'
 import ProcessPage from './ProcessPage'
-import {Confirm, Icon} from './ui'
+import {Confirm, ContextMenuHost, Icon} from './ui'
 import {setThemePref, themePref, ThemePref} from './theme'
 
 type Page = 'status' | 'process' | 'analyze' | 'clean' | 'wechat' | 'uninstall' | 'maintain' | 'history'
@@ -137,6 +137,7 @@ export default function App() {
                 }}/>}
 
             {task && <TerminalPanel task={task} onClose={() => setTask(null)}/>}
+            <ContextMenuHost/>
         </div>
     )
 }

@@ -1,4 +1,4 @@
-import {ReactNode, useEffect} from 'react'
+import {MouseEvent as ReactMouseEvent, ReactNode, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import {api} from './api'
 
 export function Confirm({title, body, okLabel, onOk, onCancel}: {
@@ -85,4 +85,127 @@ export function Icon({name, size = 16}: { name: string; size?: number }) {
             {ICONS[name] ?? ICONS.other}
         </svg>
     )
+}
+
+// ---- right-click menus ----
+
+export type MenuItem =
+    | { label: string; onClick?: () => void; danger?: boolean; disabled?: boolean; hint?: string; key?: string }
+    | 'sep'
+
+interface MenuState {
+    x: number
+    y: number
+    items: MenuItem[]
+}
+
+let showMenu: ((m: MenuState) => void) | null = null
+let showToast: ((text: string) => void) | null = null
+
+// openMenu shows a context menu at the pointer. Use it as an onContextMenu
+// handler; one host (ContextMenuHost) draws every menu in the app.
+export function openMenu(e: ReactMouseEvent, items: MenuItem[]) {
+    e.preventDefault()
+    e.stopPropagation()
+    showMenu?.({x: e.clientX, y: e.clientY, items})
+}
+
+export function toast(text: string) {
+    showToast?.(text)
+}
+
+export function copyText(text: string, what = '') {
+    api.copy(text).then(ok => toast(ok ? `已复制${what}` : '复制失败')).catch(() => toast('复制失败'))
+}
+
+export function ContextMenuHost() {
+    const [menu, setMenu] = useState<MenuState | null>(null)
+    const [pos, setPos] = useState({x: 0, y: 0})
+    const [focus, setFocus] = useState(-1)
+    const [note, setNote] = useState('')
+    const ref = useRef<HTMLDivElement>(null)
+    const noteTimer = useRef(0)
+
+    useEffect(() => {
+        showMenu = m => {
+            setMenu(m)
+            setFocus(-1)
+        }
+        showToast = text => {
+            setNote(text)
+            clearTimeout(noteTimer.current)
+            noteTimer.current = window.setTimeout(() => setNote(''), 1600)
+        }
+        return () => {
+            showMenu = null
+            showToast = null
+        }
+    }, [])
+
+    // Keep the menu inside the window.
+    useLayoutEffect(() => {
+        if (!menu || !ref.current) return
+        const r = ref.current.getBoundingClientRect()
+        setPos({
+            x: Math.max(4, Math.min(menu.x, window.innerWidth - r.width - 4)),
+            y: Math.max(4, Math.min(menu.y, window.innerHeight - r.height - 4)),
+        })
+    }, [menu])
+
+    useEffect(() => {
+        if (!menu) return
+        const close = () => setMenu(null)
+        const onDown = (e: MouseEvent) => {
+            if (!ref.current?.contains(e.target as Node)) close()
+        }
+        const live = menu.items.map((it, i) => it !== 'sep' && !it.disabled ? i : -1).filter(i => i >= 0)
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                e.stopPropagation()
+                close()
+            } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault()
+                if (!live.length) return
+                const at = live.indexOf(focus)
+                const step = e.key === 'ArrowDown' ? 1 : -1
+                setFocus(live[(at + step + live.length) % live.length] ?? live[0])
+            } else if (e.key === 'Enter' && focus >= 0) {
+                e.preventDefault()
+                const it = menu.items[focus]
+                close()
+                if (it !== 'sep') it.onClick?.()
+            }
+        }
+        window.addEventListener('mousedown', onDown, true)
+        window.addEventListener('keydown', onKey, true)
+        window.addEventListener('blur', close)
+        window.addEventListener('resize', close)
+        document.addEventListener('scroll', close, true)
+        return () => {
+            window.removeEventListener('mousedown', onDown, true)
+            window.removeEventListener('keydown', onKey, true)
+            window.removeEventListener('blur', close)
+            window.removeEventListener('resize', close)
+            document.removeEventListener('scroll', close, true)
+        }
+    }, [menu, focus])
+
+    return <>
+        {menu && <div className="ctx" ref={ref} role="menu" style={{left: pos.x, top: pos.y}}
+                      onContextMenu={e => e.preventDefault()}>
+            {menu.items.map((it, i) => it === 'sep'
+                ? <div key={`sep${i}`} className="ctx-sep"/>
+                : <button key={it.key ?? it.label} role="menuitem" disabled={it.disabled}
+                          className={(it.danger ? 'danger ' : '') + (focus === i ? 'focus' : '')}
+                          title={it.hint ?? ''} onMouseEnter={() => setFocus(i)}
+                          onClick={() => {
+                              setMenu(null)
+                              it.onClick?.()
+                          }}>
+                    {it.label}
+                    {it.disabled && it.hint && <span className="ctx-hint">{it.hint}</span>}
+                </button>)}
+        </div>}
+        {note && <div className="toast" role="status">{note}</div>}
+    </>
 }

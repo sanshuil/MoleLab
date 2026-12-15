@@ -33,6 +33,9 @@ const noMenuBarEnv = "MOLELAB_NO_MENUBAR"
 
 var barApp *App
 
+// menuPages are the main-window pages the panel may open.
+var menuPages = map[string]bool{"status": true, "process": true, "clean": true, "analyze": true, "uninstall": true, "wechat": true}
+
 func withCString(s string, fn func(*C.char)) {
 	cs := C.CString(s)
 	defer C.free(unsafe.Pointer(cs))
@@ -74,6 +77,9 @@ type menuMessage struct {
 	Op    string    `json:"op"`
 	Items []MemProc `json:"items"`
 	H     int       `json:"h"`
+	App   string    `json:"app"`
+	Force bool      `json:"force"`
+	Page  string    `json:"page"`
 }
 
 func (a *App) handleMenu(raw string) {
@@ -98,6 +104,28 @@ func (a *App) handleMenu(raw string) {
 			s.Error = err.Error()
 		}
 		a.pushSnapshot(s)
+	case "quit":
+		// An app row: QuitApp regroups by name and skips protected processes.
+		n, err := a.QuitApp(m.App, m.Force)
+		if n > 0 {
+			time.Sleep(900 * time.Millisecond)
+		}
+		s := a.memSnapshot()
+		s.Ended = n
+		if err != nil {
+			s.Error = err.Error()
+		}
+		a.pushSnapshot(s)
+	case "nav":
+		if !menuPages[m.Page] {
+			return
+		}
+		C.molelab_bar_close()
+		runtime.WindowShow(a.ctx)
+		runtime.EventsEmit(a.ctx, "nav", m.Page)
+		if m.Page == "process" && m.App != "" {
+			runtime.EventsEmit(a.ctx, "process:filter", m.App)
+		}
 	case "resize":
 		if m.H < 160 {
 			m.H = 160

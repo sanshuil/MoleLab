@@ -1209,3 +1209,106 @@ button.danger.solid:not(:disabled) {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
+
+/* ---- right-click menu ---- */
+
+.ctx {
+    position: fixed;
+    z-index: 100;
+    min-width: 190px;
+    max-width: 320px;
+    padding: 5px;
+    border-radius: 9px;
+    border: 1px solid var(--hairline);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+}
+
+.ctx button {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    width: 100%;
+    padding: 5px 10px;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    text-align: left;
+    font-size: 13px;
+}
+
+.ctx button.focus:not(:disabled) {
+    background: var(--accent);
+    color: var(--accent-ink, #fff);
+}
+
+.ctx button.danger:not(:disabled):not(.focus) {
+    color: var(--critical);
+}
+
+.ctx button:disabled {
+    opacity: 1;
+    color: var(--ink-3, var(--ink-2));
+}
+
+.ctx-hint {
+    font-size: 11px;
+    color: var(--ink-2);
+}
+
+.ctx-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--hairline);
+}
+
+.toast {
+    position: fixed;
+    z-index: 101;
+    left: 50%;
+    bottom: 22px;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border-radius: 8px;
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    box-shadow: var(--shadow);
+    font-size: 12px;
+}
+
+tr.ctx-row {
+    cursor: default;
+}
+
+.table th.sortable {
+    cursor: pointer;
+    user-select: none;
+}
+
+.table th.sortable:hover {
+    color: var(--ink);
+}
+
+.table tr.child td:first-child {
+    padding-left: 34px;
+}
+
+.table tr.sel-row {
+    background: var(--raised);
+}
+
+.expander {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+}
+
+.expander .ico {
+    color: var(--ink-2);
+    transition: transform 0.15s;
+}
+
+.expander.open .ico {
+    transform: rotate(90deg);
+}

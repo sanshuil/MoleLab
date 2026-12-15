@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 const testChat = "0123456789abcdef0123456789abcdef"
@@ -187,25 +191,125 @@ func TestProcessParsingAndProtection(t *testing.T) {
 	}
 }
 
-func TestQuitProcessEndsOnlyThePickedProcess(t *testing.T) {
-	cmd := exec.Command("/bin/sleep", "600")
-	if err := cmd.Start(); err != nil {
+// startOrphanSleep starts a sleep that launchd adopts, like any app the person
+// runs. A direct child of the test would count as a MoleLab task.
+func startOrphanSleep(t *testing.T) int {
+	t.Helper()
+	out, err := exec.Command("/bin/sh", "-c", "/bin/sleep 600 >/dev/null 2>&1 & echo $!").Output()
+	if err != nil {
 		t.Fatal(err)
 	}
-	defer cmd.Process.Kill()
+	pid, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) }) // our own sleep
+	return pid
+}
+
+func waitGone(pid int) bool {
+	for i := 0; i < 40; i++ {
+		if syscall.Kill(pid, 0) == syscall.ESRCH {
+			return true
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return false
+}
+
+func TestQuitProcessEndsOnlyThePickedProcess(t *testing.T) {
+	pid := startOrphanSleep(t)
 	app := NewApp()
 	app.forced, app.safeMode = false, false
-	if err := app.QuitProcess(cmd.Process.Pid, "not-sleep", false); err == nil {
+	if err := app.QuitProcess(pid, "not-sleep", false); err == nil {
 		t.Fatal("a name mismatch must refuse")
 	}
 	if err := app.QuitProcess(os.Getpid(), filepath.Base(os.Args[0]), true); err == nil {
 		t.Fatal("must refuse to end itself")
 	}
-	if err := app.QuitProcess(cmd.Process.Pid, "sleep", false); err != nil {
+	if err := app.QuitProcess(pid, "sleep", false); err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Wait(); err == nil || !strings.Contains(err.Error(), "terminated") {
-		t.Fatalf("sleep did not end by SIGTERM: %v", err)
+	if !waitGone(pid) {
+		t.Fatal("sleep did not end")
+	}
+}
+
+func TestQuitProcessRefusesMoleLabsOwnTasks(t *testing.T) {
+	cmd := exec.Command("/bin/sleep", "600")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer cmd.Process.Kill() // our own child
+	app := NewApp()
+	app.forced, app.safeMode = false, false
+	err := app.QuitProcess(cmd.Process.Pid, "sleep", true)
+	if err == nil || !strings.Contains(err.Error(), reasonOwnTask) {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestAppQuitTargets(t *testing.T) {
+	procs := []ProcInfo{
+		{PID: 10, PPID: 1, Name: "Foo", Path: "/Applications/Foo.app/Contents/MacOS/Foo"},
+		{PID: 11, PPID: 10, Name: "Foo Helper", Path: "/Applications/Foo.app/Contents/Frameworks/H.app/Contents/MacOS/Foo Helper"},
+		{PID: 12, PPID: 1, Name: "Foo Agent", Path: "/Applications/Foo.app/Contents/Library/LoginItems/A"},
+		{PID: 20, PPID: 1, Name: "node", Path: "/opt/homebrew/bin/node"},
+		{PID: 21, PPID: 1, Name: "node", Path: "/usr/libexec/node", Protected: "系统进程"},
+		{PID: 30, PPID: 1, Name: "Foo", Path: "/System/Library/Foo.app/Contents/MacOS/Foo", Protected: "系统进程"},
+	}
+	pids := func(ps []ProcInfo) []int {
+		var out []int
+		for _, p := range ps {
+			out = append(out, p.PID)
+		}
+		return out
+	}
+	if got := fmt.Sprint(pids(appQuitTargets(procs, "Foo", false))); got != "[10 12]" {
+		t.Errorf("graceful Foo = %s", got)
+	}
+	if got := fmt.Sprint(pids(appQuitTargets(procs, "Foo", true))); got != "[10 11 12]" {
+		t.Errorf("forced Foo = %s", got)
+	}
+	if got := fmt.Sprint(pids(appQuitTargets(procs, "node", true))); got != "[20]" {
+		t.Errorf("node = %s", got)
+	}
+	if len(appQuitTargets(procs, "Bar", true)) != 0 {
+		t.Error("unknown app matched")
+	}
+}
+
+func TestQuitAppRefusesInSafeModeAndEndsOnlyItsApp(t *testing.T) {
+	if _, err := NewApp().QuitApp("sleep", true); err == nil {
+		t.Fatal("QuitApp must refuse in safe mode")
+	}
+	pid := startOrphanSleep(t)
+	var sent []int
+	old := sendSignal
+	// Record every target; only our own sleep is really signalled, so other
+	// "sleep" processes on this Mac are never touched.
+	sendSignal = func(p int, sig syscall.Signal) error {
+		sent = append(sent, p)
+		if p != pid {
+			return nil
+		}
+		return old(p, sig)
+	}
+	t.Cleanup(func() { sendSignal = old })
+	app := NewApp()
+	app.forced, app.safeMode = false, false
+	if _, err := app.QuitApp("", true); err == nil {
+		t.Fatal("an empty app name was accepted")
+	}
+	n, err := app.QuitApp("sleep", true)
+	if err != nil || n == 0 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	if !strings.Contains(fmt.Sprint(sent), strconv.Itoa(pid)) {
+		t.Fatalf("our sleep %d was not a target: %v", pid, sent)
+	}
+	if !waitGone(pid) {
+		t.Fatal("sleep still running")
 	}
 }
 

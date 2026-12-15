@@ -30,6 +30,8 @@ export function PreviewClean():Promise<main.CleanPreview>;
 
 export function PreviewWeChatFile(arg1:string):Promise<void>;
 
+export function QuitApp(arg1:string,arg2:boolean):Promise<number>;
+
 export function QuitProcess(arg1:number,arg2:string,arg3:boolean):Promise<void>;
 
 export function RevealInFinder(arg1:string):Promise<void>;

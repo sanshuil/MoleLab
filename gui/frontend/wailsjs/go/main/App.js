@@ -58,6 +58,10 @@ export function PreviewWeChatFile(arg1) {
   return window['go']['main']['App']['PreviewWeChatFile'](arg1);
 }
 
+export function QuitApp(arg1, arg2) {
+  return window['go']['main']['App']['QuitApp'](arg1, arg2);
+}
+
 export function QuitProcess(arg1, arg2, arg3) {
   return window['go']['main']['App']['QuitProcess'](arg1, arg2, arg3);
 }

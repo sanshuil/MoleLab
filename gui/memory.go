@@ -22,6 +22,7 @@ type MemItem struct {
 	Name   string    `json:"name"`
 	Reason string    `json:"reason"`
 	RSS    int64     `json:"rss"`
+	CPU    float64   `json:"cpu"`
 	Count  int       `json:"count"`
 	Procs  []MemProc `json:"procs"`
 }
@@ -34,6 +35,8 @@ type MemSnapshot struct {
 	Forced    bool      `json:"forced"`
 	Cleanable []MemItem `json:"cleanable"`
 	Apps      []MemItem `json:"apps"`
+	AppsCPU   []MemItem `json:"appsCpu"`
+	Leftovers int       `json:"leftovers"` // pending removal reports
 	System    []MemItem `json:"system"`
 	Ended     int       `json:"ended"`
 	Error     string    `json:"error"`
@@ -154,38 +157,18 @@ func buildMemItems(procs []ProcInfo, pr memProbe) (cleanable, apps, system []Mem
 			}
 			picked[p.PID] = true
 			cleanable = append(cleanable, MemItem{
-				Name: name, Reason: reason, RSS: p.RSS, Count: 1,
+				Name: name, Reason: reason, RSS: p.RSS, CPU: p.CPU, Count: 1,
 				Procs: []MemProc{{PID: p.PID, Name: p.Name}},
 			})
 		}
 	}
 
-	byApp := map[string]*MemItem{}
 	for _, p := range procs {
-		if picked[p.PID] {
-			continue
+		if !picked[p.PID] && p.Protected != "" && p.Protected != reasonSelf && p.Protected != reasonOwnTask {
+			system = append(system, MemItem{Name: p.Name, Reason: reasonNoEnd, RSS: p.RSS, CPU: p.CPU, Count: 1})
 		}
-		if p.Protected != "" {
-			if p.Protected != "MoleLab 自身" {
-				system = append(system, MemItem{Name: p.Name, Reason: reasonNoEnd, RSS: p.RSS, Count: 1})
-			}
-			continue
-		}
-		name := p.Name
-		if m := appBundle.FindStringSubmatch(p.Path); m != nil {
-			name = m[1]
-		}
-		it := byApp[name]
-		if it == nil {
-			it = &MemItem{Name: name}
-			byApp[name] = it
-		}
-		it.RSS += p.RSS
-		it.Count++
 	}
-	for _, it := range byApp {
-		apps = append(apps, *it)
-	}
+	apps = groupApps(procs, picked)
 	sort.Slice(apps, func(i, j int) bool { return apps[i].RSS > apps[j].RSS })
 	sort.Slice(system, func(i, j int) bool { return system[i].RSS > system[j].RSS })
 	if len(apps) > maxAppRows {
@@ -271,6 +254,31 @@ func systemProbe() memProbe {
 }
 
 // memSnapshot gathers what the menu bar panel shows. Read-only.
+// groupApps sums the unprotected processes per app, skipping the ones listed
+// as cleanable. Names match QuitApp's grouping, so a row can be ended by name.
+func groupApps(procs []ProcInfo, skip map[int]bool) []MemItem {
+	byApp := map[string]*MemItem{}
+	for _, p := range procs {
+		if skip[p.PID] || p.Protected != "" {
+			continue
+		}
+		name := appKey(p)
+		it := byApp[name]
+		if it == nil {
+			it = &MemItem{Name: name}
+			byApp[name] = it
+		}
+		it.RSS += p.RSS
+		it.CPU += p.CPU
+		it.Count++
+	}
+	out := make([]MemItem, 0, len(byApp))
+	for _, it := range byApp {
+		out = append(out, *it)
+	}
+	return out
+}
+
 func (a *App) memSnapshot() MemSnapshot {
 	s := MemSnapshot{Forced: a.forced, SafeMode: a.effectiveDryRun(false)}
 	s.Total, s.Used = memoryUsage()
@@ -280,6 +288,18 @@ func (a *App) memSnapshot() MemSnapshot {
 		return s
 	}
 	s.Cleanable, s.Apps, s.System = buildMemItems(procs, systemProbe())
+	skip := map[int]bool{}
+	for _, it := range s.Cleanable {
+		for _, p := range it.Procs {
+			skip[p.PID] = true
+		}
+	}
+	s.AppsCPU = groupApps(procs, skip)
+	sort.Slice(s.AppsCPU, func(i, j int) bool { return s.AppsCPU[i].CPU > s.AppsCPU[j].CPU })
+	if len(s.AppsCPU) > maxAppRows {
+		s.AppsCPU = s.AppsCPU[:maxAppRows]
+	}
+	s.Leftovers = a.pendingLeftovers()
 	return s
 }
 

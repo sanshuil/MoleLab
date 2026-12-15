@@ -892,6 +892,25 @@ func (a *App) OpenNotificationSettings() error {
 	return exec.Command("/usr/bin/open", "x-apple.systempreferences:com.apple.Notifications-Settings.extension").Run()
 }
 
+// pendingLeftovers counts reports not yet handled, for the menu bar panel.
+func (a *App) pendingLeftovers() int {
+	a.mu.Lock()
+	w := a.watcher
+	a.mu.Unlock()
+	if w == nil {
+		return 0
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := 0
+	for _, r := range w.reports {
+		if r.Status == "pending" {
+			n++
+		}
+	}
+	return n
+}
+
 // LeftoverReports lists the removals found since MoleLab started, newest first.
 func (a *App) LeftoverReports() []LeftoverReport {
 	w := a.watcherInstance()

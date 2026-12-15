@@ -1,5 +1,5 @@
 import * as Go from '../wailsjs/go/main/App'
-import {EventsOn} from '../wailsjs/runtime/runtime'
+import {ClipboardSetText, EventsOn} from '../wailsjs/runtime/runtime'
 
 export type TaskKind = 'clean' | 'uninstall' | 'optimize' | 'purge'
 
@@ -154,6 +154,8 @@ export const api = {
     previewWechat: (path: string) => Go.PreviewWeChatFile(path),
     processes: async () => (await Go.ListProcesses() ?? []) as ProcInfo[],
     quitProcess: (pid: number, name: string, force: boolean) => Go.QuitProcess(pid, name, force),
+    quitApp: (app: string, force: boolean) => Go.QuitApp(app, force) as Promise<number>,
+    copy: (text: string) => ClipboardSetText(text),
     config: () => Go.GetConfig() as Promise<Config>,
     setSafeMode: (on: boolean) => Go.SetSafeMode(on),
     status: async () => JSON.parse(await Go.GetStatus()),

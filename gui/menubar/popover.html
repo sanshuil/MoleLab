@@ -86,6 +86,27 @@ button.main {
 }
 button.main.confirm { background: var(--critical); color: #fff; }
 button:disabled { opacity: 0.45; cursor: not-allowed; }
+.quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+.quick button { position: relative; padding: 6px 0; font-size: 12px; }
+.quick .badge {
+    position: absolute; top: -5px; right: -4px; min-width: 16px; height: 16px; padding: 0 4px;
+    border-radius: 8px; background: var(--critical); color: #fff; font-size: 10px; line-height: 16px; font-weight: 600;
+}
+.tabs { margin-left: auto; display: flex; border: 1px solid var(--hairline); border-radius: 7px; overflow: hidden; }
+.tabs a { padding: 1px 8px; font-size: 11px; }
+.tabs a.on { background: var(--track); color: var(--ink); }
+.app { border-radius: 7px; cursor: pointer; }
+.plain .app.item { padding: 5px 4px; }
+.app:hover, .app.open { background: var(--track); }
+.more { border: none; background: none; padding: 0 4px; color: var(--ink-2); font-size: 15px; line-height: 1; }
+.more:hover { color: var(--ink); }
+.acts { display: flex; gap: 6px; padding: 4px 4px 8px; }
+.acts button { flex: 1; padding: 4px 0; font-size: 12px; }
+.acts button.danger { color: var(--critical); }
+.acts button.armed { background: var(--critical); border-color: var(--critical); color: #fff; }
+.acts-why { padding: 0 4px 8px; font-size: 11px; color: var(--ink-2); }
+.msg.link { cursor: pointer; }
+.msg.link:hover { border-color: var(--ink-2); }
 .foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: 12px; }
 </style>
 </head>
@@ -100,6 +121,10 @@ let picked = new Set()      // pids
 let confirming = false
 let confirmTimer = 0
 let timer = 0
+let tab = 'mem'             // apps by memory or by CPU
+let menuFor = ''            // app whose actions are open
+let armed = null            // {app, force}: the next click confirms
+let armTimer = 0
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]))
 function size(n) {
@@ -122,6 +147,31 @@ function row(it, total, check) {
     </label>`
 }
 
+// An app row: click opens it in the main window, ⋯ or right-click shows actions.
+function appRow(it, total, peak) {
+    const cpu = tab === 'cpu'
+    const share = cpu ? (peak ? it.cpu * 100 / peak : 0) : (total ? it.rss * 100 / total : 0)
+    const amt = cpu ? `${(it.cpu || 0).toFixed(1)}% · ${size(it.rss)}` : `${size(it.rss)} · ${(it.cpu || 0).toFixed(0)}% CPU`
+    const open = menuFor === it.name
+    let acts = ''
+    if (open) {
+        const lock = snap.safeMode ? 'disabled' : ''
+        const a = armed && armed.app === it.name ? armed : null
+        acts = `<div class="acts">
+            <button data-act="view" data-app="${esc(it.name)}">查看进程</button>
+            <button data-act="quit" data-app="${esc(it.name)}" class="${a && !a.force ? 'armed' : ''}" ${lock}>${a && !a.force ? '确认退出' : '退出'}</button>
+            <button data-act="force" data-app="${esc(it.name)}" class="danger ${a && a.force ? 'armed' : ''}" ${lock}>${a && a.force ? '确认强制结束' : '强制结束'}</button>
+        </div>
+        ${snap.safeMode ? '<div class="acts-why">只读模式下不能结束进程</div>' : a ? `<div class="acts-why">${a.force ? `立即终止 ${it.count} 个进程，未保存的内容会丢失。` : '像从程序坞退出一样，应用可以先保存。'}再点一次确认。</div>` : ''}`
+    }
+    return `<div class="item app ${open ? 'open' : ''}" data-app="${esc(it.name)}" title="点按在主窗口查看，右键或 ⋯ 退出">
+        <div class="text"><div>${esc(it.name)}${it.count > 1 ? ` <span class="muted">· ${it.count} 个进程</span>` : ''}</div></div>
+        <div class="amt">${amt}
+            <div class="mini"><i style="width:${Math.min(100, share).toFixed(1)}%"></i></div></div>
+        <button class="more" data-more="${esc(it.name)}" aria-label="更多操作">⋯</button>
+    </div>${acts}`
+}
+
 function render() {
     const root = document.getElementById('root')
     if (!snap) { root.innerHTML = '<div class="muted">正在读取…</div>'; return fit() }
@@ -135,6 +185,9 @@ function render() {
     picked = new Set([...picked].filter(p => live.has(p)))
     const all = clean.length > 0 && picked.size === clean.length
     const n = picked.size
+    const apps = (tab === 'cpu' ? snap.appsCpu : snap.apps) || []
+    const peak = Math.max(1, ...apps.map(it => it.cpu || 0))
+    if (menuFor && !apps.some(it => it.name === menuFor)) menuFor = ''
 
     let button
     if (snap.safeMode) button = `<button class="main" disabled>只读模式 · 不会结束任何进程</button>`
@@ -150,6 +203,13 @@ function render() {
             <circle cx="12" cy="12" r="9" fill="none" stroke="${tone}" stroke-width="3.5" stroke-linecap="round"
                 stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/></svg>${pct}%</span>
     </div>
+    <div class="quick">
+        <button data-nav="clean">清理</button>
+        <button data-nav="analyze">磁盘</button>
+        <button data-nav="uninstall">卸载${snap.leftovers ? `<span class="badge">${snap.leftovers}</span>` : ''}</button>
+        <button data-nav="status">状态</button>
+    </div>
+    ${snap.leftovers ? `<div class="msg link" data-nav="uninstall">● 有 ${snap.leftovers} 个已删除应用留下了残留文件，点此查看 ›</div>` : ''}
     <div class="used">已用 <b>${gb(snap.used)}</b> / ${gb(snap.total)} GB
         <span class="grow"></span>${mark} ${level} · 可用 ${gb(Math.max(0, snap.total - snap.used))} GB</div>
     <div class="bar"><i style="width:${Math.min(100, pct)}%;background:${tone}"></i></div>
@@ -161,8 +221,10 @@ function render() {
            <div class="hint">这些是脱离了终端或工作目录已删除的闲置开发进程。结束后不影响项目文件，需要时可重新启动。</div>`
         : `<div class="hint">没有发现可以放心结束的闲置开发进程。</div>`}
 
-    <div class="sec"><strong>占用最高的应用</strong><a id="open">在主窗口管理 ›</a></div>
-    <div class="plain">${(snap.apps || []).map(it => row(it, snap.total, false)).join('')}</div>
+    <div class="sec"><strong>占用最高的应用</strong>
+        <span class="tabs"><a data-tab="mem" class="${tab === 'mem' ? 'on' : ''}">内存</a><a data-tab="cpu" class="${tab === 'cpu' ? 'on' : ''}">CPU</a></span></div>
+    <div class="plain">${apps.map(it => appRow(it, snap.total, peak)).join('') || '<div class="hint">暂无数据</div>'}</div>
+    <div class="hint"><a id="open">在主窗口管理全部进程 ›</a></div>
 
     <div class="sec"><strong>系统关键</strong><span class="n">不能清理</span></div>
     <div class="plain">${(snap.system || []).map(it => row(it, snap.total, false)).join('')}</div>
@@ -191,8 +253,49 @@ document.addEventListener('change', e => {
     render()
 })
 
+function disarm() { armed = null; clearTimeout(armTimer) }
+
+document.addEventListener('contextmenu', e => {
+    e.preventDefault()
+    const el = e.target.closest('.app')
+    if (!el || !snap) return
+    menuFor = el.dataset.app
+    disarm()
+    render()
+})
+
 document.addEventListener('click', e => {
-    const id = e.target.closest('[id]') && e.target.closest('[id]').id
+    const at = sel => e.target.closest(sel)
+    if (!snap) return
+    const nav = at('[data-nav]')
+    if (nav) return post({op: 'nav', page: nav.dataset.nav})
+    const t = at('[data-tab]')
+    if (t) { tab = t.dataset.tab; menuFor = ''; disarm(); return render() }
+    const more = at('[data-more]')
+    if (more) {
+        menuFor = menuFor === more.dataset.more ? '' : more.dataset.more
+        disarm()
+        return render()
+    }
+    const act = at('[data-act]')
+    if (act) {
+        const app = act.dataset.app
+        if (act.dataset.act === 'view') return post({op: 'nav', page: 'process', app})
+        if (snap.safeMode) return
+        const force = act.dataset.act === 'force'
+        if (!armed || armed.app !== app || armed.force !== force) {
+            armed = {app, force}
+            clearTimeout(armTimer)
+            armTimer = setTimeout(() => { armed = null; render() }, 5000)
+            return render()
+        }
+        disarm()
+        menuFor = ''
+        return post({op: 'quit', app, force})
+    }
+    const appEl = at('.app')
+    if (appEl) return post({op: 'nav', page: 'process', app: appEl.dataset.app})
+    const id = at('[id]') && at('[id]').id
     if (id === 'all') {
         const clean = snap.cleanable || []
         picked = picked.size === clean.length ? new Set() : new Set(clean.map(it => it.procs[0].pid))
@@ -220,25 +323,31 @@ window.recv = s => { snap = s; render() }
 window.shown = () => {
     post({op: 'refresh'})
     clearInterval(timer)
-    timer = setInterval(() => { if (!confirming) post({op: 'refresh'}) }, 4000)
+    timer = setInterval(() => { if (!confirming && !armed) post({op: 'refresh'}) }, 4000)
 }
-window.hidden = () => { clearInterval(timer); confirming = false }
+window.hidden = () => { clearInterval(timer); confirming = false; menuFor = ''; disarm() }
 
 // Stand-in data for looking at the panel in a browser. Never used in the app.
 function mock(o) {
     document.body.className = 'mock'
-    if (o.op !== 'ready' && o.op !== 'refresh' && o.op !== 'end') return
+    if (o.op === 'nav') return console.log('nav', o.page, o.app || '')
+    if (!['ready', 'refresh', 'end', 'quit'].includes(o.op)) return
     const G = 1024 ** 3
     setTimeout(() => window.recv({
-        total: 16 * G, used: 12.6 * G, safeMode: location.hash !== '#live', forced: false, ended: o.op === 'end' ? o.items.length : 0, error: '',
+        total: 16 * G, used: 12.6 * G, safeMode: location.hash !== '#live', forced: false, ended: o.op === 'end' ? o.items.length : o.op === 'quit' ? 3 : 0, error: '', leftovers: 2,
         cleanable: [
             {name: 'node · old-site', reason: '原工作目录已删除', rss: 1.4 * G, count: 1, procs: [{pid: 101, name: 'node'}]},
             {name: 'python3.12 · notebook', reason: '已脱离终端，运行超过 1 小时且空闲', rss: 0.32 * G, count: 1, procs: [{pid: 102, name: 'python3.12'}]},
         ],
         apps: [
-            {name: 'Google Chrome', reason: '', rss: 3.1 * G, count: 24, procs: null},
-            {name: 'Lark', reason: '', rss: 2.2 * G, count: 15, procs: null},
-            {name: 'Visual Studio Code', reason: '', rss: 1.2 * G, count: 11, procs: null},
+            {name: 'Google Chrome', reason: '', rss: 3.1 * G, cpu: 12.4, count: 24, procs: null},
+            {name: 'Lark', reason: '', rss: 2.2 * G, cpu: 3.1, count: 15, procs: null},
+            {name: 'Visual Studio Code', reason: '', rss: 1.2 * G, cpu: 28.7, count: 11, procs: null},
+        ],
+        appsCpu: [
+            {name: 'Visual Studio Code', reason: '', rss: 1.2 * G, cpu: 28.7, count: 11, procs: null},
+            {name: 'Google Chrome', reason: '', rss: 3.1 * G, cpu: 12.4, count: 24, procs: null},
+            {name: 'Lark', reason: '', rss: 2.2 * G, cpu: 3.1, count: 15, procs: null},
         ],
         system: [{name: 'WindowServer', reason: '结束会影响系统，不能清理', rss: 0.9 * G, count: 1, procs: null}],
     }), 50)
