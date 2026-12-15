@@ -1,0 +1,82 @@
+# MoleLab GUI (macOS)
+
+Mole 的桌面界面，Wails（Go + React）。界面本身不删除任何文件：所有改动都由仓库里的 `mole` 脚本完成，界面只负责调用和展示。
+
+## 页面
+
+| 页面 | 调用 | 是否改动文件 |
+|---|---|---|
+| 系统状态 | `bin/status-go --json` | 否 |
+| 磁盘分析 | `bin/analyze-go --json <路径>` | 否，没有删除按钮，只能「在 Finder 中显示」 |
+| 清理 | 预览：`mole clean --dry-run`；执行：终端里 `mole clean` | 预览否；执行是 |
+| 卸载应用 | 列表：`mole uninstall --list`；终端里 `mole uninstall [--dry-run] <名称>` | 预览否；执行是 |
+| 维护 | 终端里 `mole optimize` / `mole purge`（可加 `--dry-run`） | 预览否；执行是 |
+| 操作历史 | `mole history --json` | 否 |
+| 微信文件 | 应用自己扫描 `xwechat_files/<账号>/msg/{attach,video,file}` | 扫描、筛选、查重否；「移到废纸篓」是 |
+| 进程与内存 | `ps` | 列表否；「退出 / 强制结束」是 |
+
+## 安全设计
+
+- **安全模式每次启动都是开的**。开着时所有命令强制带 `--dry-run` 和 `MOLE_DRY_RUN=1`，「执行」按钮不可点。
+- 设置环境变量 `MOLELAB_FORCE_DRY_RUN=1` 启动后，安全模式无法在界面里关闭。测试时请用它。
+- 真实执行需要三步：关闭安全模式（弹窗确认）→ 点执行（再弹窗确认）→ 在内嵌终端里回答 Mole 自己的确认和 sudo 提示。界面不会替你按任何键。
+- 不经过终端的调用（管道）只有只读命令和 `clean --dry-run`。`mole clean` 在没有终端时会不经确认直接清理，所以代码里禁止不带 `--dry-run` 走管道（`isDryRunArgs` 守卫 + 单元测试）。
+- 命令参数是固定的 argv，不拼 shell；应用名称会校验，不能以 `-` 开头。
+
+## 微信文件与进程
+
+- 微信文件页只列出并只允许处理 `msg/attach`、`msg/video`、`msg/file` 下的普通文件。每个路径在移动前都重新校验（`resolveWeChatTarget`）：数据库、配置、符号链接、`..` 一律拒绝，一个不合格就整批拒绝。
+- 删除只有「移到废纸篓」（系统 API，可恢复），没有直接删除。安全模式下按钮只做校验和统计。微信运行时拒绝真实删除。记录按 Mole 的格式写进 `~/Library/Logs/mole/operations.log` 和 `deletions.log`，在「操作历史」（`mo history`）里显示为 `wechat` 会话。
+- 微信的联系人库是加密的，聊天只能显示编号；可以手动命名，名称存在 `~/Library/Application Support/MoleLab/wechat-aliases.json`。只有图片按聊天分目录。
+- 进程页不能结束系统进程、其他用户的进程和 MoleLab 自身；安全模式下不能结束任何进程。
+- 首次扫描微信目录时 macOS 可能弹出「访问其他 App 的数据」的授权。
+
+## 运行
+
+```bash
+# 仓库根目录，先编译 Mole 自带的两个 Go 程序
+make build
+
+# 编译界面（需要 Go、Node、pnpm、Wails CLI v2）
+cd gui
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
+"$(go env GOPATH)/bin/wails" build
+
+# 以只预览模式启动
+MOLELAB_FORCE_DRY_RUN=1 ./build/bin/molelab.app/Contents/MacOS/molelab
+```
+
+应用会从可执行文件和当前目录向上查找含 `mole` 与 `lib/core/base.sh` 的目录；找不到时用 `MOLELAB_ROOT=/path/to/MoleLab` 指定。
+
+开发：`wails dev`（同样建议加 `MOLELAB_FORCE_DRY_RUN=1`）。测试：`go vet . && go test .`。
+
+## 菜单栏与外观
+
+- 启动后菜单栏会出现一个内存图标和占用百分比（每 15 秒刷新）。点开是一个面板：已用内存、「可清理」的闲置开发进程、占用最高的应用、系统关键进程。
+- 「可清理」的判定很窄：不属于任何应用、不是 launchd 任务的脚本进程（node、python、bun、deno、ruby、php），并且工作目录已被删除，或者已脱离终端、运行超过 1 小时且空闲。拿不准的一律不列。
+- 默认不勾选任何一项；结束要点两次确认，发送的是普通退出信号。安全模式开启时面板只能看，不能结束进程。
+- 关闭主窗口后 MoleLab 留在菜单栏；用 ⌘Q 或面板里的「退出」退出。设置 `MOLELAB_NO_MENUBAR=1` 可以不显示菜单栏图标。
+- 外观支持浅色和深色，默认跟随系统，可在侧边栏底部切换。
+
+## 跟随上游 Mole 更新
+
+GUI 不复制 Mole 的清理逻辑，清理、卸载、维护、分析、状态、历史都是直接调用这份检出里的 Mole，所以把 Mole 更新到新版本，GUI 的扫描范围和保护规则就跟着更新。
+
+```bash
+./gui/sync-upstream.sh           # 只看上游多了哪些提交，不改任何东西
+./gui/sync-upstream.sh --apply   # 合并上游、重新编译 Mole 的 Go 工具、跑 GUI 测试
+```
+
+GUI 里少数几处照抄了 Mole 的规则（微信运行检测、操作日志格式、清理预览清单格式、白名单路径）。`TestMirroredMoleRulesStillMatchUpstream` 和 `TestWeChatTrashIsListedByMoleHistory` 会在上游改动这些规则时失败，提醒同步修改。
+
+## 发布与介绍页
+
+- 介绍页：`gui/site/index.html`，推送到 `main` 后由 `.github/workflows/gui-pages.yml` 部署到 GitHub Pages。
+- 发布：推送 `gui-v<x.y.z>` 标签，`.github/workflows/gui-release.yml` 会在 macOS runner 上构建通用版并创建 Release。标签前缀是 `gui-v`，不会触发 Mole CLI 自己的 `V*` 发布流程。
+
+```bash
+git tag gui-v0.1.0 && git push origin gui-v0.1.0     # 发布
+./gui/build-release.sh 0.1.0                         # 本地打同样的包，不发布
+```
+
+发布包把 Mole（`mole`、`lib/`、`bin/`）放在 `MoleLab.app/Contents/Resources/mole`，所以下载后不需要另装 Mole。应用只有 ad-hoc 签名，没有公证。

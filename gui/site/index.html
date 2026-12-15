@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoleLab · Mole 的 macOS 图形界面</title>
+<meta name="description" content="MoleLab 是基于 Mole 的 macOS 清理工具图形界面：系统状态、磁盘分析、清理、卸载、微信文件清理、进程与内存，默认只读预览。">
+<style>
+:root {
+  --surface: #ffffff; --raised: #f6f7f6; --sunken: #f1f3f2; --hairline: #e3e6e4;
+  --ink: #1d1d1f; --ink-2: #6e6e73; --accent: #0f9d6e; --accent-ink: #ffffff;
+  --accent-soft: #e4f5ee; --meter: #3b82d6; --warn: #b26a00;
+  --shadow: 0 18px 50px rgba(20, 40, 30, .12);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface: #1c1c1e; --raised: #242426; --sunken: #161617; --hairline: #38383a;
+    --ink: #f5f5f7; --ink-2: #a1a1a6; --accent: #2fbf8a; --accent-ink: #06271b;
+    --accent-soft: #16352a; --meter: #5aa2ee; --warn: #e6a23c;
+    --shadow: 0 18px 50px rgba(0, 0, 0, .5);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--surface); color: var(--ink);
+  font: 16px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: inherit; }
+.wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+header.top { display: flex; align-items: center; gap: 10px; padding: 20px 0; }
+.logo {
+  width: 30px; height: 30px; border-radius: 8px; background: var(--accent); color: var(--accent-ink);
+  display: grid; place-items: center; flex: none;
+}
+.brand { font-weight: 650; font-size: 17px; }
+header.top nav { margin-left: auto; display: flex; gap: 22px; font-size: 14px; }
+header.top nav a { color: var(--ink-2); text-decoration: none; }
+header.top nav a:hover { color: var(--ink); }
+
+.hero { padding: 56px 0 30px; text-align: center; }
+.hero h1 { font-size: clamp(32px, 5.4vw, 52px); line-height: 1.15; margin: 0 0 16px; letter-spacing: -.02em; }
+.hero p.lead { max-width: 640px; margin: 0 auto 28px; color: var(--ink-2); font-size: 18px; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+.btn {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 12px;
+  font-weight: 600; font-size: 16px; text-decoration: none; border: 1px solid var(--hairline); background: var(--raised);
+}
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn:hover { filter: brightness(1.05); }
+.meta { margin-top: 14px; font-size: 13px; color: var(--ink-2); }
+
+/* Illustration of the app window. Drawn, not a screenshot. */
+.shot {
+  margin: 44px auto 0; max-width: 920px; border: 1px solid var(--hairline); border-radius: 14px;
+  overflow: hidden; box-shadow: var(--shadow); display: flex; text-align: left; font-size: 13px; background: var(--surface);
+}
+.shot .side { width: 168px; flex: none; background: var(--sunken); border-right: 1px solid var(--hairline); padding: 14px 10px; }
+.shot .lights { display: flex; gap: 6px; margin: 0 0 16px 4px; }
+.shot .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--hairline); }
+.shot .nav { padding: 6px 10px; border-radius: 7px; color: var(--ink-2); }
+.shot .nav.on { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.shot .safe { margin-top: 26px; padding: 9px 10px; border: 1px solid var(--hairline); border-radius: 9px; font-size: 12px; color: var(--ink-2); }
+.shot .safe b { color: var(--ink); display: block; }
+.shot .body { flex: 1; min-width: 0; padding: 20px 22px; }
+.shot h3 { margin: 0 0 12px; font-size: 18px; }
+.pills { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+.pills span { border: 1px solid var(--hairline); border-radius: 999px; padding: 3px 12px; color: var(--ink-2); }
+.row { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-top: 1px solid var(--hairline); }
+.row .box { width: 14px; height: 14px; border: 1.5px solid var(--ink-2); border-radius: 4px; flex: none; }
+.row .box.on { background: var(--accent); border-color: var(--accent); }
+.row .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: var(--ink-2); font-size: 12px; }
+.row .size { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.shot .bar { margin-top: 14px; display: flex; justify-content: space-between; align-items: center; color: var(--ink-2); }
+.shot .bar span.b { border: 1px solid var(--hairline); border-radius: 8px; padding: 5px 12px; color: var(--ink); }
+
+section { padding: 64px 0 0; }
+section h2 { font-size: 28px; margin: 0 0 8px; letter-spacing: -.01em; }
+section p.sub { color: var(--ink-2); margin: 0 0 26px; max-width: 680px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; }
+.card { border: 1px solid var(--hairline); background: var(--raised); border-radius: 14px; padding: 20px; }
+.card h3 { margin: 0 0 6px; font-size: 17px; }
+.card p { margin: 0; color: var(--ink-2); font-size: 15px; }
+ol.steps { padding-left: 22px; margin: 0; }
+ol.steps li { margin-bottom: 10px; }
+code, pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 14px; }
+code { background: var(--sunken); padding: 2px 6px; border-radius: 5px; }
+pre { background: var(--sunken); border: 1px solid var(--hairline); border-radius: 10px; padding: 12px 14px; overflow-x: auto; margin: 8px 0 0; }
+.note { border-left: 3px solid var(--warn); background: var(--raised); padding: 12px 16px; border-radius: 0 10px 10px 0; margin-top: 18px; font-size: 15px; }
+footer { margin-top: 72px; border-top: 1px solid var(--hairline); padding: 26px 0 48px; color: var(--ink-2); font-size: 14px; }
+@media (max-width: 640px) { .shot .side { display: none; } header.top nav { gap: 14px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="logo" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3l-4 9"/><path d="M6 12h12l1.5 9h-15z"/><path d="M10 16v2M14 16v2"/></svg>
+    </span>
+    <span class="brand">MoleLab</span>
+    <nav>
+      <a href="#features">功能</a>
+      <a href="#safety">安全</a>
+      <a href="#install">安装</a>
+      <a href="https://github.com/sanshuil/MoleLab">GitHub</a>
+    </nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>给 Mole 一个看得见的界面</h1>
+      <p class="lead">MoleLab 是 macOS 清理工具 Mole 的图形界面：看系统状态、找出占空间的东西、清理缓存、卸载应用、整理微信文件。所有操作默认只读预览，确认后才动手。</p>
+      <div class="cta">
+        <a class="btn primary" href="https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip">下载 macOS 版</a>
+        <a class="btn" href="https://github.com/sanshuil/MoleLab/releases">全部版本</a>
+      </div>
+      <div class="meta" id="meta">Apple 芯片与 Intel 通用 · 免费开源</div>
+
+      <div class="shot" role="img" aria-label="MoleLab 微信文件页面示意图">
+        <div class="side">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="nav">系统状态</div>
+          <div class="nav">进程与内存</div>
+          <div class="nav">磁盘分析</div>
+          <div class="nav">清理</div>
+          <div class="nav on">微信文件</div>
+          <div class="nav">卸载应用</div>
+          <div class="nav">操作历史</div>
+          <div class="safe"><b>◎ 安全模式：开</b>所有操作只预览</div>
+        </div>
+        <div class="body">
+          <h3>全部文件</h3>
+          <div class="pills"><span>修改时间</span><span>联系人</span><span>文件大小</span><span>视频</span></div>
+          <div class="row"><span class="box on"></span><span class="name">会议录屏.mp4<br><span class="sub">视频 · 3 个月前</span></span><span class="size">228 MB</span></div>
+          <div class="row"><span class="box on"></span><span class="name">产品演示.mp4<br><span class="sub">视频 · 4 个月前</span></span><span class="size">126 MB</span></div>
+          <div class="row"><span class="box"></span><span class="name">季度报告.pdf<br><span class="sub">文档 · 上周</span></span><span class="size">31 MB</span></div>
+          <div class="row"><span class="box"></span><span class="name">合影.dat<br><span class="sub">图片 · 示例聊天</span></span><span class="size">12 MB</span></div>
+          <div class="bar"><span>已选 2 项 · 354 MB</span><span class="b">模拟移入废纸篓</span></div>
+        </div>
+      </div>
+      <div class="meta">界面示意图，文件为虚构示例</div>
+    </div>
+
+    <section id="features">
+      <h2>功能</h2>
+      <p class="sub">清理、卸载、维护、分析和状态都直接调用内置的 Mole，扫描范围和保护规则与命令行版本一致。</p>
+      <div class="grid">
+        <div class="card"><h3>系统状态</h3><p>CPU、内存、磁盘、电池和网络一屏看完，附健康评分。</p></div>
+        <div class="card"><h3>磁盘分析</h3><p>逐层查看哪个文件夹最占空间，找出大文件。只读，不提供删除。</p></div>
+        <div class="card"><h3>清理</h3><p>先预览 Mole 会清理的每一个路径和大小，确认后再在内置终端里执行。</p></div>
+        <div class="card"><h3>卸载应用</h3><p>列出已安装的应用和大小，连同残留文件一起卸载。</p></div>
+        <div class="card"><h3>微信文件清理</h3><p>按时间、聊天、大小、类型筛选微信收到的图片、视频和文件，查找重复文件，移入废纸篓。</p></div>
+        <div class="card"><h3>进程与内存</h3><p>菜单栏随时查看内存占用，找出脱离终端的闲置开发进程并结束。</p></div>
+      </div>
+    </section>
+
+    <section id="safety">
+      <h2>安全优先</h2>
+      <p class="sub">清理工具最怕误删，所以默认什么都不删。</p>
+      <div class="grid">
+        <div class="card"><h3>每次启动都是安全模式</h3><p>安全模式下所有操作只做预览和统计，不改动任何文件。需要手动关闭才能真实执行。</p></div>
+        <div class="card"><h3>只进废纸篓</h3><p>微信文件只会移入废纸篓，清空前都能恢复。聊天数据库和账号配置不在清理范围内。</p></div>
+        <div class="card"><h3>沿用 Mole 的保护</h3><p>遵守 Mole 的白名单和受保护路径；微信运行时拒绝清理；每次操作都记入 Mole 的操作历史。</p></div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>安装</h2>
+      <p class="sub">需要 macOS。应用已内置 Mole，不用另外安装。</p>
+      <ol class="steps">
+        <li>下载 <a href="https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip">MoleLab-macos-universal.zip</a> 并解压，把 MoleLab.app 拖进「应用程序」。</li>
+        <li>首次打开：在访达里右键点击 MoleLab，选择「打开」。如果系统仍然阻止，在终端运行：
+          <pre>xattr -dr com.apple.quarantine /Applications/MoleLab.app</pre>
+        </li>
+        <li>使用微信文件清理前，在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里允许 MoleLab。</li>
+      </ol>
+      <div class="note">MoleLab 没有 Apple 开发者签名和公证，所以首次打开需要上面的步骤。不放心可以对照发布页里的 SHA-256 校验文件，或者从源码自行构建。</div>
+    </section>
+  </main>
+
+  <footer>
+    MoleLab 是非官方的社区项目，基于 <a href="https://github.com/tw93/Mole">Mole</a>（作者 tw93）构建并内置其代码，以 GPL-3.0 许可发布。
+    <a href="https://github.com/sanshuil/MoleLab/tree/main/gui">源码</a>
+  </footer>
+</div>
+<script>
+// Show the latest version next to the download button. The page works without it.
+fetch('https://api.github.com/repos/sanshuil/MoleLab/releases/latest')
+  .then(function (r) { return r.ok ? r.json() : null; })
+  .then(function (rel) {
+    if (!rel || !rel.tag_name) return;
+    var v = String(rel.tag_name).replace(/^gui-v/, '');
+    var d = rel.published_at ? ' · ' + rel.published_at.slice(0, 10) : '';
+    document.getElementById('meta').textContent = '版本 ' + v + d + ' · Apple 芯片与 Intel 通用 · 免费开源';
+  })
+  .catch(function () {});
+</script>
+</body>
+</html>

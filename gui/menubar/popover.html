@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8"/>
+<title>MoleLab</title>
+<style>
+:root {
+    --ink: #1d1d1f;
+    --ink-2: #6e6e73;
+    --hairline: rgba(0, 0, 0, 0.10);
+    --card: rgba(255, 255, 255, 0.72);
+    --track: rgba(0, 0, 0, 0.10);
+    --accent: #0f9d6e;
+    --accent-ink: #ffffff;
+    --meter: #3b82d6;
+    --warning: #c98a00;
+    --critical: #d0342c;
+    color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --ink: #f2f2f3;
+        --ink-2: #a1a1a6;
+        --hairline: rgba(255, 255, 255, 0.12);
+        --card: rgba(255, 255, 255, 0.07);
+        --track: rgba(255, 255, 255, 0.14);
+        --accent: #2bbf8c;
+        --accent-ink: #04251a;
+        --meter: #5b9fea;
+        --warning: #f0b232;
+        --critical: #ff6961;
+    }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body {
+    width: 360px;
+    color: var(--ink);
+    font: 13px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+}
+body.mock { background: Canvas; }
+#root { padding: 16px 16px 12px; }
+.head { display: flex; align-items: center; gap: 9px; }
+.logo {
+    width: 26px; height: 26px; border-radius: 7px; flex: none;
+    display: grid; place-items: center;
+    background: var(--accent); color: var(--accent-ink);
+}
+.head strong { font-size: 15px; }
+.grow { flex: 1; }
+.ring { display: flex; align-items: center; gap: 7px; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.used { display: flex; align-items: baseline; gap: 5px; margin-top: 8px; color: var(--ink-2); }
+.used b { font-size: 24px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; margin-top: 8px; }
+.bar i { display: block; height: 100%; border-radius: 3px; background: var(--meter); }
+.sec { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; padding-top: 12px; border-top: 1px solid var(--hairline); }
+.sec strong { font-size: 13px; }
+.sec .n, .muted { color: var(--ink-2); }
+.sec a { margin-left: auto; }
+a { color: var(--ink-2); cursor: pointer; text-decoration: none; }
+a:hover { color: var(--ink); }
+.card { background: var(--card); border: 1px solid var(--hairline); border-radius: 10px; overflow: hidden; }
+.item { display: flex; align-items: center; gap: 9px; padding: 7px 10px; }
+.card .item + .item { border-top: 1px solid var(--hairline); }
+.plain .item { padding: 5px 2px; }
+.item input { margin: 0; accent-color: var(--accent); width: 15px; height: 15px; flex: none; }
+.item .text { flex: 1; min-width: 0; }
+.item .text div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .text .sub { font-size: 11px; color: var(--ink-2); white-space: normal; }
+.item .amt { width: 104px; flex: none; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mini { height: 3px; border-radius: 2px; background: var(--track); margin-top: 4px; overflow: hidden; }
+.mini i { display: block; height: 100%; background: var(--ink-2); border-radius: 2px; }
+.hint { margin: 6px 2px 0; font-size: 11px; color: var(--ink-2); }
+.msg { margin: 10px 0 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--hairline); font-size: 12px; }
+.msg.err { border-color: var(--critical); }
+button {
+    font: inherit; cursor: pointer; border-radius: 9px; border: 1px solid var(--hairline);
+    background: var(--card); color: var(--ink); padding: 5px 10px;
+}
+button.main {
+    width: 100%; margin-top: 12px; padding: 9px; border: none;
+    background: var(--accent); color: var(--accent-ink); font-weight: 600; font-size: 14px;
+}
+button.main.confirm { background: var(--critical); color: #fff; }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.foot { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hairline); font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.molelab
+const post = o => bridge ? bridge.postMessage(JSON.stringify(o)) : mock(o)
+
+let snap = null
+let picked = new Set()      // pids
+let confirming = false
+let confirmTimer = 0
+let timer = 0
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]))
+function size(n) {
+    const units = ['B', 'KB', 'MB', 'GB']
+    let i = 0
+    while (n >= 1024 && i < units.length - 1) { n /= 1024; i++ }
+    return `${n >= 100 || i === 0 ? n.toFixed(0) : n.toFixed(1)} ${units[i]}`
+}
+const gb = n => (n / 1024 ** 3).toFixed(1)
+
+function row(it, total, check) {
+    const share = total ? it.rss * 100 / total : 0
+    const pid = check ? it.procs[0].pid : 0
+    return `<label class="item">
+        ${check ? `<input type="checkbox" data-pid="${pid}" ${picked.has(pid) ? 'checked' : ''}>` : ''}
+        <div class="text"><div>${esc(it.name)}${it.count > 1 ? ` <span class="muted">· ${it.count} 个进程</span>` : ''}</div>
+            ${it.reason ? `<div class="sub">${esc(it.reason)}</div>` : ''}</div>
+        <div class="amt">${size(it.rss)} · ${share.toFixed(0)}%
+            <div class="mini"><i style="width:${Math.min(100, share).toFixed(1)}%"></i></div></div>
+    </label>`
+}
+
+function render() {
+    const root = document.getElementById('root')
+    if (!snap) { root.innerHTML = '<div class="muted">正在读取…</div>'; return fit() }
+    const pct = snap.total ? Math.round(snap.used * 100 / snap.total) : 0
+    const level = pct >= 90 ? '紧张' : pct >= 75 ? '偏高' : '正常'
+    const mark = pct >= 90 ? '▲' : pct >= 75 ? '◆' : '✓'
+    const c = 2 * Math.PI * 9
+    const clean = snap.cleanable || []
+    const live = new Set(clean.map(it => it.procs[0].pid))
+    picked = new Set([...picked].filter(p => live.has(p)))
+    const all = clean.length > 0 && picked.size === clean.length
+    const n = picked.size
+
+    let button
+    if (snap.safeMode) button = `<button class="main" disabled>只读模式 · 不会结束任何进程</button>`
+    else if (confirming && n) button = `<button class="main confirm" id="end">再点一次，确认结束 ${n} 项</button>`
+    else button = `<button class="main" id="end" ${n ? '' : 'disabled'}>${n ? `结束 ${n} 项` : '勾选要结束的进程'}</button>`
+
+    root.innerHTML = `
+    <div class="head">
+        <span class="logo"><svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="4.5" width="9" height="9" rx="1.5"/><path d="M7 2v2.500M11 2v2.500M7 13.500V16M11 13.500V16M2 7h2.500M2 11h2.500M13.500 7H16M13.500 11H16"/></svg></span>
+        <strong>MoleLab</strong><span class="grow"></span>
+        <span class="ring" title="内存占用 ${level}">
+            <svg width="24" height="24" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--track)" stroke-width="3.5"/>
+            <circle cx="12" cy="12" r="9" fill="none" stroke="var(--meter)" stroke-width="3.5" stroke-linecap="round"
+                stroke-dasharray="${(c * pct / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 12 12)"/></svg>${pct}%</span>
+    </div>
+    <div class="used">已用 <b>${gb(snap.used)}</b> / ${gb(snap.total)} GB
+        <span class="grow"></span>${mark} ${level} · 可用 ${gb(Math.max(0, snap.total - snap.used))} GB</div>
+    <div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>
+
+    <div class="sec"><strong>可清理</strong><span class="n">${clean.length}</span>
+        ${clean.length ? `<a id="all">${all ? '取消全选' : '全选'}</a>` : ''}</div>
+    ${clean.length
+        ? `<div class="card">${clean.map(it => row(it, snap.total, true)).join('')}</div>
+           <div class="hint">这些是脱离了终端或工作目录已删除的闲置开发进程。结束后不影响项目文件，需要时可重新启动。</div>`
+        : `<div class="hint">没有发现可以放心结束的闲置开发进程。</div>`}
+
+    <div class="sec"><strong>占用最高的应用</strong><a id="open">在主窗口管理 ›</a></div>
+    <div class="plain">${(snap.apps || []).map(it => row(it, snap.total, false)).join('')}</div>
+
+    <div class="sec"><strong>系统关键</strong><span class="n">不能清理</span></div>
+    <div class="plain">${(snap.system || []).map(it => row(it, snap.total, false)).join('')}</div>
+
+    ${snap.error ? `<div class="msg err">▲ ${esc(snap.error)}</div>` : ''}
+    ${snap.ended ? `<div class="msg">✓ 已请求结束 ${snap.ended} 个进程。</div>` : ''}
+    ${button}
+    <div class="foot">
+        <span class="muted">${snap.safeMode ? (snap.forced ? '◎ 只读（已锁定）' : '◎ 只读：在主窗口关闭安全模式后才能结束进程') : '⚠ 只读已关闭'}</span>
+        <span class="grow"></span>
+        <button id="open2">打开主窗口</button>
+        <button id="exit">退出</button>
+    </div>`
+    fit()
+}
+
+function fit() {
+    post({op: 'resize', h: Math.ceil(document.getElementById('root').getBoundingClientRect().height)})
+}
+
+document.addEventListener('change', e => {
+    const pid = Number(e.target.dataset && e.target.dataset.pid)
+    if (!pid) return
+    e.target.checked ? picked.add(pid) : picked.delete(pid)
+    confirming = false
+    render()
+})
+
+document.addEventListener('click', e => {
+    const id = e.target.closest('[id]') && e.target.closest('[id]').id
+    if (id === 'all') {
+        const clean = snap.cleanable || []
+        picked = picked.size === clean.length ? new Set() : new Set(clean.map(it => it.procs[0].pid))
+        confirming = false
+        render()
+    } else if (id === 'open' || id === 'open2') {
+        post({op: 'open'})
+    } else if (id === 'exit') {
+        post({op: 'exit'})
+    } else if (id === 'end') {
+        if (!confirming) {
+            confirming = true
+            clearTimeout(confirmTimer)
+            confirmTimer = setTimeout(() => { confirming = false; render() }, 5000)
+            return render()
+        }
+        confirming = false
+        const items = (snap.cleanable || []).map(it => it.procs[0]).filter(p => picked.has(p.pid))
+        picked = new Set()
+        post({op: 'end', items})
+    }
+})
+
+window.recv = s => { snap = s; render() }
+window.shown = () => {
+    post({op: 'refresh'})
+    clearInterval(timer)
+    timer = setInterval(() => { if (!confirming) post({op: 'refresh'}) }, 4000)
+}
+window.hidden = () => { clearInterval(timer); confirming = false }
+
+// Stand-in data for looking at the panel in a browser. Never used in the app.
+function mock(o) {
+    document.body.className = 'mock'
+    if (o.op !== 'ready' && o.op !== 'refresh' && o.op !== 'end') return
+    const G = 1024 ** 3
+    setTimeout(() => window.recv({
+        total: 16 * G, used: 12.6 * G, safeMode: location.hash !== '#live', forced: false, ended: o.op === 'end' ? o.items.length : 0, error: '',
+        cleanable: [
+            {name: 'node · old-site', reason: '原工作目录已删除', rss: 1.4 * G, count: 1, procs: [{pid: 101, name: 'node'}]},
+            {name: 'python3.12 · notebook', reason: '已脱离终端，运行超过 1 小时且空闲', rss: 0.32 * G, count: 1, procs: [{pid: 102, name: 'python3.12'}]},
+        ],
+        apps: [
+            {name: 'Google Chrome', reason: '', rss: 3.1 * G, count: 24, procs: null},
+            {name: 'Lark', reason: '', rss: 2.2 * G, count: 15, procs: null},
+            {name: 'Visual Studio Code', reason: '', rss: 1.2 * G, count: 11, procs: null},
+        ],
+        system: [{name: 'WindowServer', reason: '结束会影响系统，不能清理', rss: 0.9 * G, count: 1, procs: null}],
+    }), 50)
+}
+
+render()
+post({op: 'ready'})
+</script>
+</body>
+</html>
