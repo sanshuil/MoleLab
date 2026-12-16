@@ -2,6 +2,8 @@ package main
 
 import (
 	"reflect"
+	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +16,7 @@ func TestTerminalArgsDryRunAlwaysCarriesFlag(t *testing.T) {
 		{kindOptimize, "", []string{"optimize", "--dry-run"}},
 		{kindPurge, "", []string{"purge", "--dry-run"}},
 		{kindUninstall, "Slack", []string{"uninstall", "--dry-run", "Slack"}},
+		{kindUninstall, "Flux\nKiro\nFlux", []string{"uninstall", "--dry-run", "Flux", "Kiro"}},
 	}
 	for _, c := range cases {
 		got, err := terminalArgs(c.kind, c.arg, true)
@@ -39,7 +42,9 @@ func TestTerminalArgsRejectsUnknownKindsAndBadNames(t *testing.T) {
 		{kindUninstall, "   "},
 		{kindUninstall, "--permanent"},
 		{kindUninstall, "-n"},
-		{kindUninstall, "a\nb"},
+		{kindUninstall, "a\n-n"},
+		{kindUninstall, "a\n"},
+		{kindUninstall, tooManyNames()},
 		{kindUninstall, "a\x1bb"},
 	}
 	for _, c := range bad {
@@ -123,4 +128,12 @@ func TestStripANSI(t *testing.T) {
 	if got != "Clean link" {
 		t.Errorf("got %q", got)
 	}
+}
+
+func tooManyNames() string {
+	var names []string
+	for i := 0; i <= maxUninstallBatch; i++ {
+		names = append(names, "App"+strconv.Itoa(i))
+	}
+	return strings.Join(names, "\n")
 }

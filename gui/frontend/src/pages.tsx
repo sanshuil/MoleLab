@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react'
 import {api, AppRow, AppsUsage, AppUsage, bytes, CleanPreview, errText, TaskKind} from './api'
 import {Empty, Icon, RevealButton, toast} from './ui'
 import {UninstallPreviewDialog} from './UninstallPreview'
+import {humanBytes, sizeBytes} from './taskModel'
 import {LeftoversPanel} from './LeftoversPanel'
 
 export type RunTask = (kind: TaskKind, arg: string, dryRun: boolean, title: string) => void
@@ -138,6 +139,26 @@ function usageTitle(u?: AppUsage) {
     return parts.join('\n') || undefined
 }
 
+type SortKey = 'name' | 'used' | 'size'
+
+// Matches maxUninstallBatch in commands.go.
+const MAX_BATCH = 30
+
+// sortApps orders by one column. Apps without a usage record stay at the
+// bottom either way, since their age is unknown rather than old.
+function sortApps(list: AppRow[], key: SortKey, desc: boolean, used: (a: AppRow) => number) {
+    const dir = desc ? -1 : 1
+    return [...list].sort((x, y) => {
+        if (key === 'used') {
+            const ux = used(x), uy = used(y)
+            if (!ux || !uy) return ux ? -1 : uy ? 1 : x.name.localeCompare(y.name)
+            return (ux - uy) * dir
+        }
+        if (key === 'size') return (sizeBytes(x.size) - sizeBytes(y.size)) * dir
+        return x.name.localeCompare(y.name, 'zh') * dir
+    })
+}
+
 export function UninstallPage({safeMode, run, active}: PageProps & { active: boolean }) {
     const [apps, setApps] = useState<AppRow[] | null>(null)
     const loaded = useRef(false)
@@ -148,7 +169,9 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
     const [icons, setIcons] = useState<Record<string, string>>({})
     const [idleDays, setIdleDays] = useState(0)
 
-    const [previewing, setPreviewing] = useState<AppRow | null>(null)
+    const [previewing, setPreviewing] = useState<AppRow[] | null>(null)
+    const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null)
+    const [selected, setSelected] = useState<Set<string>>(() => new Set())
     const appsRef = useRef<AppRow[] | null>(null)
     appsRef.current = apps
 
@@ -186,6 +209,13 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
             // The full refresh below still runs.
         }
     }
+
+    // Forget selections for apps that are gone (uninstalled or moved).
+    useEffect(() => {
+        if (!apps) return
+        const have = new Set(apps.map(a => a.path))
+        setSelected(cur => [...cur].every(p => have.has(p)) ? cur : new Set([...cur].filter(p => have.has(p))))
+    }, [apps])
 
     // `mo uninstall --list` only reads, so the list loads on the first visit.
     useEffect(() => {
@@ -226,10 +256,37 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
     const lastUsed = usage
     // Apps without a record are kept out of the idle view rather than guessed.
     const noRecord = idleDays && lastUsed ? matched.filter(a => !used(a)).length : 0
-    const shown = idleDays && lastUsed
+    const filtered = idleDays && lastUsed
         ? matched.filter(a => used(a) > 0 && now - used(a) >= idleDays * 86400)
-            .sort((x, y) => used(x) - used(y))
         : matched
+    // The idle view lists the longest-unused first unless a column is chosen.
+    const order = sort ?? (idleDays ? {key: 'used' as SortKey, desc: false} : null)
+    const shown = order ? sortApps(filtered, order.key, order.desc, used) : filtered
+    const toggleSort = (key: SortKey) => setSort(cur =>
+        cur?.key === key ? {key, desc: !cur.desc} : {key, desc: key !== 'name'})
+    const arrow = (key: SortKey) => order?.key === key ? (order.desc ? ' ↓' : ' ↑') : ''
+
+    const picked = (apps ?? []).filter(a => selected.has(a.path))
+    const toggle = (a: AppRow) => setSelected(cur => {
+        const next = new Set(cur)
+        if (next.has(a.path)) next.delete(a.path)
+        else next.add(a.path)
+        return next
+    })
+    const allShown = shown.length > 0 && shown.every(a => selected.has(a.path))
+    const toggleAll = () => setSelected(cur => {
+        const next = new Set(cur)
+        shown.forEach(a => allShown ? next.delete(a.path) : next.add(a.path))
+        return next
+    })
+    const uninstall = (list: AppRow[]) => {
+        if (list.length > MAX_BATCH) {
+            toast(`一次最多卸载 ${MAX_BATCH} 个应用`)
+            return
+        }
+        run('uninstall', list.map(a => a.uninstall_name).join('\n'), false,
+            list.length === 1 ? `卸载 ${list[0].name}` : `卸载 ${list.length} 个应用`)
+    }
     return (
         <div className="page">
             <h1>卸载应用</h1>
@@ -260,20 +317,37 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                 {usage && !usage.screenTime && ' · 未能读取「屏幕使用时间」记录，上次使用只依据访达打开时间，可能偏旧；在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中允许 MoleLab 后会更准'}
             </div>}
             {error && <div className="error">{error}</div>}
+            {picked.length > 0 && <div className="batch-bar">
+                <span>已选 <strong>{picked.length}</strong> 个应用 · 合计约 {humanBytes(picked.reduce((n, a) => n + sizeBytes(a.size), 0))}</span>
+                {picked.length > MAX_BATCH && <span className="warn-text">一次最多 {MAX_BATCH} 个</span>}
+                <span className="grow"/>
+                <button className="linkish" onClick={() => setSelected(new Set())}>清除选择</button>
+                <button className="small" disabled={picked.length > MAX_BATCH} onClick={() => setPreviewing(picked)}>预览卸载</button>
+                <RealButton safeMode={safeMode} small onClick={() => uninstall(picked)}>卸载 {picked.length} 个…</RealButton>
+            </div>}
             {apps && <table className="table">
                 <thead>
                 <tr>
-                    <th>应用</th>
+                    <th className="check">
+                        <input type="checkbox" checked={allShown} disabled={!shown.length}
+                               aria-label="全选当前列表" onChange={toggleAll}/>
+                    </th>
+                    <th className="sortable" onClick={() => toggleSort('name')}>应用{arrow('name')}</th>
                     <th>Bundle ID</th>
                     <th>来源</th>
-                    <th className="nowrap">上次使用</th>
-                    <th className="num">大小</th>
+                    <th className="nowrap sortable" onClick={() => toggleSort('used')}
+                        title="点按切换：最近使用在前 / 最久未用在前">上次使用{arrow('used')}</th>
+                    <th className="num sortable" onClick={() => toggleSort('size')}>大小{arrow('size')}</th>
                     <th/>
                 </tr>
                 </thead>
                 <tbody>
                 {shown.map(a => (
-                    <tr key={a.path}>
+                    <tr key={a.path} className={selected.has(a.path) ? 'selected' : ''}>
+                        <td className="check">
+                            <input type="checkbox" checked={selected.has(a.path)} aria-label={`选择 ${a.name}`}
+                                   onChange={() => toggle(a)}/>
+                        </td>
                         <td className="name" title={a.path}>
                             <span className="app-cell">
                                 {icons[a.path]
@@ -292,25 +366,25 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                         <td className="num">{a.size}</td>
                         <td className="num nowrap">
                             <button className="small"
-                                    onClick={() => setPreviewing(a)}>
+                                    onClick={() => setPreviewing([a])}>
                                 预览卸载
                             </button>
                             {' '}
                             <RealButton safeMode={safeMode} small
-                                        onClick={() => run('uninstall', a.uninstall_name, false, `卸载 ${a.name}`)}>
+                                        onClick={() => uninstall([a])}>
                                 卸载…
                             </RealButton>
                         </td>
                     </tr>
                 ))}
                 {shown.length === 0 && <tr>
-                    <td className="muted" colSpan={6}>{apps.length ? '没有匹配的应用' : '没有找到可卸载的应用'}</td>
+                    <td className="muted" colSpan={7}>{apps.length ? '没有匹配的应用' : '没有找到可卸载的应用'}</td>
                 </tr>}
                 </tbody>
             </table>}
-            {previewing && <UninstallPreviewDialog app={previewing} safeMode={safeMode}
+            {previewing && <UninstallPreviewDialog apps={previewing} safeMode={safeMode}
                                                    onClose={() => setPreviewing(null)}
-                                                   onUninstall={() => run('uninstall', previewing.uninstall_name, false, `卸载 ${previewing.name}`)}/>}
+                                                   onUninstall={() => uninstall(previewing)}/>}
         </div>
     )
 }
@@ -319,11 +393,11 @@ export function MaintainPage({safeMode, run}: PageProps) {
     const tasks: { kind: TaskKind; title: string; desc: string }[] = [
         {
             kind: 'optimize', title: '系统优化',
-            desc: '刷新系统缓存与服务、修复安全的维护问题（mo optimize）。部分任务需要管理员密码，会在终端里由你输入。',
+            desc: '刷新系统缓存与服务、修复安全的维护问题（mo optimize）。部分任务需要管理员权限，会在执行面板里请你用 Touch ID 或密码授权。',
         },
         {
             kind: 'purge', title: '项目构建产物清理',
-            desc: '清理旧项目里的 node_modules、target、build 等可重建目录（mo purge）。在终端里逐项勾选后才会处理。',
+            desc: '清理旧项目里的 node_modules、target、build 等可重建目录（mo purge）。Mole 会打开勾选菜单（自动切到终端视图），逐项勾选后才会处理。',
         },
     ]
     return (

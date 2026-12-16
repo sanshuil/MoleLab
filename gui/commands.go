@@ -83,18 +83,44 @@ func terminalArgs(kind, arg string, dryRun bool) ([]string, error) {
 			args = append(args, "--dry-run")
 		}
 	case kindUninstall:
-		if err := validateAppName(arg); err != nil {
+		// Several apps arrive one name per line; `mo uninstall A B` removes
+		// them after a single confirmation.
+		names, err := uninstallNames(arg)
+		if err != nil {
 			return nil, err
 		}
 		args = []string{kindUninstall}
 		if dryRun {
 			args = append(args, "--dry-run")
 		}
-		args = append(args, arg)
+		args = append(args, names...)
 	default:
 		return nil, fmt.Errorf("不支持的任务: %q", kind)
 	}
 	return args, nil
+}
+
+// maxUninstallBatch bounds one batch uninstall.
+const maxUninstallBatch = 30
+
+// uninstallNames splits a newline-separated list of names copied from
+// `mo uninstall --list`, validates each and drops repeats.
+func uninstallNames(arg string) ([]string, error) {
+	var names []string
+	seen := map[string]bool{}
+	for _, name := range strings.Split(arg, "\n") {
+		if err := validateAppName(name); err != nil {
+			return nil, err
+		}
+		if !seen[name] {
+			seen[name] = true
+			names = append(names, name)
+		}
+	}
+	if len(names) > maxUninstallBatch {
+		return nil, fmt.Errorf("一次最多卸载 %d 个应用", maxUninstallBatch)
+	}
+	return names, nil
 }
 
 // validateAppName rejects anything `mo uninstall` could read as an option or

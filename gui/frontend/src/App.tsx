@@ -117,7 +117,7 @@ export default function App() {
             {askUnlock && <Confirm
                 title="关闭安全模式？"
                 body={<p>关闭后，「执行清理」「卸载」「执行」按钮会运行真实的 Mole 命令，可能删除文件。
-                    每次执行前仍会再次确认，并且 Mole 会在终端里让你本人按键确认。下次启动时安全模式会自动重新开启。</p>}
+                    每次执行前仍会再次确认，Mole 自己的确认（例如卸载前、授权前）也会在执行面板里请你本人点按。下次启动时安全模式会自动重新开启。</p>}
                 okLabel="关闭安全模式"
                 onCancel={() => setAskUnlock(false)}
                 onOk={() => {
@@ -127,8 +127,8 @@ export default function App() {
 
             {pending && <Confirm
                 title={`真实执行：${pending.title}`}
-                body={<p>这不是预览。将运行 <code>mo {pending.kind}{pending.arg ? ` ${pending.arg}` : ''}</code>，
-                    会真实改动这台 Mac 上的文件。建议先用预览确认清单。</p>}
+                body={<p>这不是预览。将运行 <code>mo {pending.kind}{pending.arg ? ` ${pending.arg.split('\n').join(' ')}` : ''}</code>，
+                    会真实改动这台 Mac 上的文件。建议先用预览确认清单；Mole 动手前还会在执行面板里再让你确认一次。</p>}
                 okLabel="我已确认，继续"
                 onCancel={() => setPending(null)}
                 onOk={() => {

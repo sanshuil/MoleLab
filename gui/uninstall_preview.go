@@ -24,11 +24,18 @@ type PreviewSection struct {
 	Items []PreviewItem `json:"items"`
 }
 
+// PreviewApp is one matched app with the total Mole would remove for it.
+type PreviewApp struct {
+	Name string `json:"name"`
+	Size string `json:"size"`
+}
+
 // UninstallPreview is the parsed plan plus Mole's own text, which the page
 // falls back to when nothing could be parsed.
 type UninstallPreview struct {
 	Command  string           `json:"command"`
 	Total    string           `json:"total"`
+	Apps     []PreviewApp     `json:"apps"`
 	Sections []PreviewSection `json:"sections"`
 	Notes    []string         `json:"notes"`
 	Output   string           `json:"output"`
@@ -90,8 +97,8 @@ func parseUninstallPreview(out, home string) UninstallPreview {
 			}
 		}
 		if cur != nil && !indented && strings.HasPrefix(trimmed, "◎ ") {
-			if _, size, ok := strings.Cut(trimmed, " · "); ok && p.Total == "" {
-				p.Total = strings.TrimSpace(size)
+			if name, size, ok := strings.Cut(strings.TrimPrefix(trimmed, "◎ "), " · "); ok {
+				p.Apps = append(p.Apps, PreviewApp{Name: strings.TrimSpace(name), Size: strings.TrimSpace(size)})
 			}
 			continue
 		}
@@ -107,6 +114,10 @@ func parseUninstallPreview(out, home string) UninstallPreview {
 		}
 	}
 	p.Sections = kept
+	// One app: its total is the whole plan. Several: the page lists each.
+	if len(p.Apps) == 1 {
+		p.Total = p.Apps[0].Size
+	}
 	p.Output = strings.Join(lines, "\n")
 	return p
 }

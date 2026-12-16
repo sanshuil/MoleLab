@@ -64,3 +64,34 @@ func TestAppsPresent(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestParseUninstallPreviewSeveralApps(t *testing.T) {
+	out := `◎ Matched 2 app(s):
+1. Flux               4.8MB  |  Last: 3y ago
+2. Kiro              1.11GB  |  Last: Unknown
+
+Files to be removed:
+◎ Flux · 5.0MB
+  ✓ /Applications/Flux.app · 4.8MB
+  ✓ ~/Library/Caches/org.herf.Flux · 135KB
+◎ Kiro · 1.11GB
+  ✓ /Applications/Kiro.app · 1.11GB
+
+Personal data kept:
+  ⊙ ~/Library/Application Support/Kiro
+`
+	p := parseUninstallPreview(out, "/Users/x")
+	if p.Total != "" {
+		t.Errorf("total for two apps = %q, want empty", p.Total)
+	}
+	want := []PreviewApp{{"Flux", "5.0MB"}, {"Kiro", "1.11GB"}}
+	if len(p.Apps) != 2 || p.Apps[0] != want[0] || p.Apps[1] != want[1] {
+		t.Fatalf("apps = %+v", p.Apps)
+	}
+	if len(p.Sections) != 2 || len(p.Sections[0].Items) != 3 || !p.Sections[1].Kept {
+		t.Fatalf("sections = %+v", p.Sections)
+	}
+	if len(p.Notes) != 0 {
+		t.Errorf("notes = %q", p.Notes)
+	}
+}

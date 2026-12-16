@@ -281,6 +281,20 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class PreviewApp {
+	    name: string;
+	    size: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new PreviewApp(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.name = source["name"];
+	        this.size = source["size"];
+	    }
+	}
 	export class PreviewItem {
 	    path: string;
 	    size: string;
@@ -375,6 +389,7 @@ export namespace main {
 	export class UninstallPreview {
 	    command: string;
 	    total: string;
+	    apps: PreviewApp[];
 	    sections: PreviewSection[];
 	    notes: string[];
 	    output: string;
@@ -387,6 +402,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.command = source["command"];
 	        this.total = source["total"];
+	        this.apps = this.convertValues(source["apps"], PreviewApp);
 	        this.sections = this.convertValues(source["sections"], PreviewSection);
 	        this.notes = source["notes"];
 	        this.output = source["output"];

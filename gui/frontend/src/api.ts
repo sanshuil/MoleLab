@@ -62,6 +62,7 @@ export interface AppsUsage {
 export interface UninstallPreview {
     command: string
     total: string
+    apps: { name: string; size: string }[] | null
     sections: { title: string; kept: boolean; items: { path: string; size: string }[] }[]
     notes: string[]
     output: string

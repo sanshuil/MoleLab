@@ -17,16 +17,17 @@ function shortPath(p: string) {
 // Shows what `mo uninstall --dry-run` would remove, as a list instead of a
 // terminal. The real uninstall still runs in the terminal, where Mole asks
 // the person to confirm.
-export function UninstallPreviewDialog({app, safeMode, onClose, onUninstall}: {
-    app: AppRow; safeMode: boolean; onClose: () => void; onUninstall: () => void
+export function UninstallPreviewDialog({apps, safeMode, onClose, onUninstall}: {
+    apps: AppRow[]; safeMode: boolean; onClose: () => void; onUninstall: () => void
 }) {
+    const one = apps.length === 1 ? apps[0] : null
     const [preview, setPreview] = useState<UninstallPreview | null>(null)
     const [error, setError] = useState('')
     const [raw, setRaw] = useState(false)
 
     useEffect(() => {
         let alive = true
-        api.previewUninstall(app.uninstall_name)
+        api.previewUninstall(apps.map(a => a.uninstall_name).join('\n'))
             .then(p => alive && setPreview(p))
             .catch(e => alive && setError(errText(e)))
         const onKey = (e: KeyboardEvent) => {
@@ -39,7 +40,7 @@ export function UninstallPreviewDialog({app, safeMode, onClose, onUninstall}: {
             api.cancelJob('uninstall-preview').catch(() => {
             })
         }
-    }, [app])
+    }, [apps])
 
     const removing = preview?.sections.filter(s => !s.kept).reduce((n, s) => n + s.items.length, 0) ?? 0
     const parsed = !!preview && preview.sections.length > 0
@@ -47,9 +48,9 @@ export function UninstallPreviewDialog({app, safeMode, onClose, onUninstall}: {
     return (
         <div className="overlay" onMouseDown={e => e.target === e.currentTarget && onClose()}>
             <div className="dialog wide">
-                <h2>预览卸载 “{app.name}”</h2>
+                <h2>{one ? `预览卸载 “${one.name}”` : `预览卸载 ${apps.length} 个应用`}</h2>
                 <div className="muted">
-                    {app.bundle_id} · 只读预览，没有改动任何文件
+                    {one ? one.bundle_id : apps.map(a => a.name).join('、')} · 只读预览，没有改动任何文件
                     {preview?.total && <> · 合计约 <strong>{preview.total}</strong></>}
                 </div>
 
@@ -57,6 +58,9 @@ export function UninstallPreviewDialog({app, safeMode, onClose, onUninstall}: {
                 {error && <div className="error">无法预览：{error}</div>}
 
                 {preview && <div className="leftover-groups">
+                    {!one && (preview.apps?.length ?? 0) > 0 && <div className="preview-apps">
+                        {preview.apps!.map(a => <span key={a.name} className="chip">{a.name} · {a.size}</span>)}
+                    </div>}
                     {preview.sections.map(s => (
                         <section key={s.title}>
                             <h3 className={s.kept ? 'kept' : ''}>{TITLES[s.title] ?? s.title}
