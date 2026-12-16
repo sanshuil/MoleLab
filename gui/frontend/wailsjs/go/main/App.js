@@ -6,12 +6,16 @@ export function Analyze(arg1) {
   return window['go']['main']['App']['Analyze'](arg1);
 }
 
-export function AppsLastUsed(arg1) {
-  return window['go']['main']['App']['AppsLastUsed'](arg1);
+export function AppIcons(arg1) {
+  return window['go']['main']['App']['AppIcons'](arg1);
 }
 
 export function AppsPresent(arg1) {
   return window['go']['main']['App']['AppsPresent'](arg1);
+}
+
+export function AppsUsage(arg1) {
+  return window['go']['main']['App']['AppsUsage'](arg1);
 }
 
 export function CancelJob(arg1) {

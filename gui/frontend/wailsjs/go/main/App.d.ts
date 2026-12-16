@@ -4,9 +4,11 @@ import {main} from '../models';
 
 export function Analyze(arg1:string):Promise<string>;
 
-export function AppsLastUsed(arg1:Array<string>):Promise<Record<string, number>>;
+export function AppIcons(arg1:Array<string>):Promise<Record<string, string>>;
 
 export function AppsPresent(arg1:Array<string>):Promise<Record<string, boolean>>;
+
+export function AppsUsage(arg1:Array<string>):Promise<main.AppsUsageResult>;
 
 export function CancelJob(arg1:string):Promise<void>;
 

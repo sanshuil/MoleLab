@@ -517,10 +517,51 @@ func TestParseLastUsed(t *testing.T) {
 	}
 }
 
-func TestAppsLastUsedSkipsNonBundles(t *testing.T) {
+func TestAppsUsageSkipsNonBundles(t *testing.T) {
 	dir := t.TempDir()
-	got := (&App{}).AppsLastUsed([]string{"relative.app", dir, dir + "/../x.app", dir + "/Missing.app"})
-	if len(got) != 0 {
-		t.Fatalf("got %v, want nothing probed", got)
+	got := (&App{}).AppsUsage([]string{"relative.app", dir, dir + "/../x.app", dir + "/Missing.app"})
+	if len(got.Apps) != 0 {
+		t.Fatalf("got %v, want nothing probed", got.Apps)
+	}
+	if icons := (&App{}).AppIcons([]string{"relative.app", dir}); len(icons) != 0 {
+		t.Fatalf("icons for non-bundles: %v", icons)
+	}
+}
+
+func TestParseScreenTime(t *testing.T) {
+	out := "#|787000000\n" +
+		"com.google.Chrome|819000000|28800\n" +
+		"com.tencent.xinWeChat|818900000|0\n" +
+		"broken|x|1\n" +
+		"|819000000|5\n"
+	apps, since := parseScreenTime(out)
+	if since != 787000000+cocoaEpoch {
+		t.Fatalf("since = %d", since)
+	}
+	if len(apps) != 2 {
+		t.Fatalf("apps = %v", apps)
+	}
+	c := apps["com.google.chrome"]
+	if c.lastEnd != 819000000+cocoaEpoch || c.weekSeconds != 28800 {
+		t.Fatalf("chrome = %+v", c)
+	}
+}
+
+func TestMergeUsage(t *testing.T) {
+	// Chrome on this machine: Spotlight said 2025, Screen Time said today.
+	u := mergeUsage(1757396260, screenTimeApp{lastEnd: 1797393905, weekSeconds: 100}, false)
+	if u.LastUsed != 1797393905 || u.Source != "screentime" || u.WeekSeconds != 100 {
+		t.Fatalf("screen time newer: %+v", u)
+	}
+	u = mergeUsage(1797393905, screenTimeApp{lastEnd: 1757396260}, false)
+	if u.LastUsed != 1797393905 || u.Source != "spotlight" {
+		t.Fatalf("spotlight newer: %+v", u)
+	}
+	u = mergeUsage(0, screenTimeApp{}, true)
+	if !u.Running || u.Source != "running" {
+		t.Fatalf("running: %+v", u)
+	}
+	if u = mergeUsage(0, screenTimeApp{}, false); u.LastUsed != 0 || u.Source != "" {
+		t.Fatalf("no record: %+v", u)
 	}
 }

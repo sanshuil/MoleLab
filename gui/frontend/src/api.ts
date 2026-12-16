@@ -46,6 +46,19 @@ export interface AppRow {
     size: string
 }
 
+export interface AppUsage {
+    lastUsed: number      // Unix seconds, 0 = no record
+    running: boolean
+    weekSeconds: number   // foreground time in the last 7 days (Screen Time)
+    source: '' | 'running' | 'screentime' | 'spotlight'
+}
+
+export interface AppsUsage {
+    apps: Record<string, AppUsage>
+    screenTime: boolean   // false: Screen Time database unreadable (no Full Disk Access)
+    since: number
+}
+
 export interface UninstallPreview {
     command: string
     total: string
@@ -169,7 +182,8 @@ export const api = {
     status: async () => JSON.parse(await Go.GetStatus()),
     analyze: async (path: string) => JSON.parse(await Go.Analyze(path)) as AnalyzeResult,
     apps: async () => JSON.parse(await Go.ListApps()) as AppRow[],
-    appsLastUsed: async (paths: string[]) => (await Go.AppsLastUsed(paths) ?? {}) as Record<string, number>,
+    appsUsage: async (paths: string[]) => (await Go.AppsUsage(paths)) as unknown as AppsUsage,
+    appIcons: async (paths: string[]) => (await Go.AppIcons(paths) ?? {}) as Record<string, string>,
     appsPresent: async (paths: string[]) => (await Go.AppsPresent(paths) ?? {}) as Record<string, boolean>,
     previewUninstall: (name: string) => Go.PreviewUninstall(name) as unknown as Promise<UninstallPreview>,
     history: async (limit: number) => JSON.parse(await Go.History(limit)),

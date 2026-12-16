@@ -166,10 +166,12 @@ func (a *App) ListApps() (string, error) {
 // Spotlight reports 1980 for apps it never saw opened.
 const lastUsedFloor = 978307200
 
-// AppsLastUsed reads Spotlight's last-opened date for each app bundle, as
-// `mo uninstall` does, in Unix seconds; 0 means Spotlight has no record.
-// It only reads metadata.
-func (a *App) AppsLastUsed(paths []string) map[string]int64 {
+// spotlightLastUsed reads Spotlight's last-opened date for each app bundle,
+// as `mo uninstall` does, in Unix seconds; 0 means Spotlight has no record.
+// Spotlight only updates it when the app is opened from Finder, the Dock or
+// Launchpad, so an app kept open for months, or relaunched by an updater,
+// keeps an old date. AppsUsage merges it with fresher sources.
+func spotlightLastUsed(paths []string) map[string]int64 {
 	out := map[string]int64{}
 	var mu sync.Mutex
 	jobs := make(chan string)
@@ -186,6 +188,17 @@ func (a *App) AppsLastUsed(paths []string) map[string]int64 {
 			}
 		}()
 	}
+	for _, p := range paths {
+		jobs <- p
+	}
+	close(jobs)
+	wg.Wait()
+	return out
+}
+
+// appBundlePaths keeps the absolute, clean, existing .app directories.
+func appBundlePaths(paths []string) []string {
+	var out []string
 	seen := map[string]bool{}
 	for _, p := range paths {
 		if seen[p] || !filepath.IsAbs(p) || filepath.Clean(p) != p || !strings.HasSuffix(p, ".app") {
@@ -195,10 +208,8 @@ func (a *App) AppsLastUsed(paths []string) map[string]int64 {
 		if info, err := os.Stat(p); err != nil || !info.IsDir() {
 			continue
 		}
-		jobs <- p
+		out = append(out, p)
 	}
-	close(jobs)
-	wg.Wait()
 	return out
 }
 

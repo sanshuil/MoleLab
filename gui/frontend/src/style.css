@@ -1796,3 +1796,37 @@ tr.ctx-row {
 .expander.open .ico {
     transform: rotate(90deg);
 }
+
+/* App icons and running state in the uninstall list */
+.app-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.app-icon {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    object-fit: contain;
+}
+
+.app-icon.placeholder {
+    border-radius: 5px;
+    background: var(--sunken, rgba(127, 127, 127, .15));
+}
+
+.running-dot {
+    color: var(--accent, #1a7f5a);
+}
+
+.running-dot::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    vertical-align: 1px;
+}

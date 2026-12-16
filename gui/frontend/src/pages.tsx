@@ -1,5 +1,5 @@
 import {useEffect, useRef, useState} from 'react'
-import {api, AppRow, bytes, CleanPreview, errText, TaskKind} from './api'
+import {api, AppRow, AppsUsage, AppUsage, bytes, CleanPreview, errText, TaskKind} from './api'
 import {Empty, Icon, RevealButton, toast} from './ui'
 import {UninstallPreviewDialog} from './UninstallPreview'
 import {LeftoversPanel} from './LeftoversPanel'
@@ -109,14 +109,33 @@ export function CleanPage({safeMode, run}: PageProps) {
     )
 }
 
-// sinceText says how long ago an app was last opened; 0 means no record.
+// sinceText says how long ago an app was last used; 0 means no record.
 function sinceText(epoch: number, now: number) {
     if (!epoch) return '无记录'
-    const days = Math.floor((now - epoch) / 86400)
-    if (days < 1) return '今天'
+    const secs = now - epoch
+    if (secs < 3600) return '刚刚'
+    if (secs < 86400) return `${Math.floor(secs / 3600)} 小时前`
+    const days = Math.floor(secs / 86400)
     if (days < 30) return `${days} 天前`
     if (days < 365) return `${Math.floor(days / 30)} 个月前`
     return `${Math.floor(days / 365)} 年前`
+}
+
+const SOURCE_TEXT: Record<string, string> = {
+    screentime: '来自「屏幕使用时间」的前台记录',
+    spotlight: '来自访达记录的上次打开时间',
+}
+
+function usageTitle(u?: AppUsage) {
+    if (!u) return undefined
+    const parts: string[] = []
+    if (u.running) parts.push('正在运行')
+    if (u.lastUsed) parts.push(`上次使用 ${new Date(u.lastUsed * 1000).toLocaleString()}（${SOURCE_TEXT[u.source] ?? '前台记录'}）`)
+    if (u.weekSeconds >= 60) {
+        const m = Math.round(u.weekSeconds / 60)
+        parts.push(`近 7 天前台使用 ${m >= 60 ? `${(m / 60).toFixed(1)} 小时` : `${m} 分钟`}`)
+    }
+    return parts.join('\n') || undefined
 }
 
 export function UninstallPage({safeMode, run, active}: PageProps & { active: boolean }) {
@@ -125,7 +144,8 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
     const [loading, setLoading] = useState(false)
     const [error, setError] = useState('')
     const [query, setQuery] = useState('')
-    const [lastUsed, setLastUsed] = useState<Record<string, number> | null>(null)
+    const [usage, setUsage] = useState<AppsUsage | null>(null)
+    const [icons, setIcons] = useState<Record<string, string>>({})
     const [idleDays, setIdleDays] = useState(0)
 
     const [previewing, setPreviewing] = useState<AppRow | null>(null)
@@ -138,10 +158,12 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
         try {
             const list = await api.apps()
             setApps(list)
-            // Last-opened dates come from Spotlight, a second read-only pass.
-            // A refresh keeps the old dates on screen until the new ones arrive.
-            if (!appsRef.current) setLastUsed(null)
-            api.appsLastUsed(list.map(a => a.path)).then(setLastUsed).catch(() => setLastUsed({}))
+            // Usage (running apps, Screen Time, Spotlight) and icons are second
+            // read-only passes. A refresh keeps the old values on screen.
+            const paths = list.map(a => a.path)
+            if (!appsRef.current) setUsage(null)
+            api.appsUsage(paths).then(setUsage).catch(() => setUsage({apps: {}, screenTime: false, since: 0}))
+            api.appIcons(paths).then(setIcons).catch(() => {})
         } catch (e) {
             setError(errText(e))
         } finally {
@@ -198,7 +220,10 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
     const q = query.trim().toLowerCase()
     const matched = (apps ?? []).filter(a => !q || a.name.toLowerCase().includes(q) || a.bundle_id.toLowerCase().includes(q))
     const now = Date.now() / 1000
-    const used = (a: AppRow) => lastUsed?.[a.path] ?? 0
+    const info = (a: AppRow): AppUsage | undefined => usage?.apps[a.path]
+    // A running app counts as used now.
+    const used = (a: AppRow) => info(a)?.running ? now : (info(a)?.lastUsed ?? 0)
+    const lastUsed = usage
     // Apps without a record are kept out of the idle view rather than guessed.
     const noRecord = idleDays && lastUsed ? matched.filter(a => !used(a)).length : 0
     const shown = idleDays && lastUsed
@@ -232,6 +257,7 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                 {q || idleDays ? `${shown.length} / ${apps.length}` : apps.length} 个应用
                 {idleDays > 0 && !lastUsed && ' · 正在读取上次使用时间…'}
                 {noRecord > 0 && ` · 另有 ${noRecord} 个没有使用记录（系统未记下打开时间），未列入`}
+                {usage && !usage.screenTime && ' · 未能读取「屏幕使用时间」记录，上次使用只依据访达打开时间，可能偏旧；在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中允许 MoleLab 后会更准'}
             </div>}
             {error && <div className="error">{error}</div>}
             {apps && <table className="table">
@@ -248,11 +274,20 @@ export function UninstallPage({safeMode, run, active}: PageProps & { active: boo
                 <tbody>
                 {shown.map(a => (
                     <tr key={a.path}>
-                        <td className="name" title={a.path}>{a.name}</td>
+                        <td className="name" title={a.path}>
+                            <span className="app-cell">
+                                {icons[a.path]
+                                    ? <img className="app-icon" src={icons[a.path]} alt=""/>
+                                    : <span className="app-icon placeholder"/>}
+                                {a.name}
+                            </span>
+                        </td>
                         <td className="name muted">{a.bundle_id}</td>
                         <td>{a.source}</td>
-                        <td className="nowrap muted" title={used(a) ? new Date(used(a) * 1000).toLocaleString() : undefined}>
-                            {lastUsed ? sinceText(used(a), now) : '…'}
+                        <td className="nowrap muted" title={usageTitle(info(a))}>
+                            {!usage ? '…' : info(a)?.running
+                                ? <span className="running-dot">正在运行</span>
+                                : sinceText(used(a), now)}
                         </td>
                         <td className="num">{a.size}</td>
                         <td className="num nowrap">
