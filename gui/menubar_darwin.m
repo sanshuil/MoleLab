@@ -104,3 +104,14 @@ void molelab_bar_close(void) {
 		if (bar && bar.popover.isShown) [bar.popover performClose:nil];
 	});
 }
+
+void molelab_bar_stop(void) {
+	dispatch_async(dispatch_get_main_queue(), ^{
+		if (!bar) return;
+		if (bar.popover.isShown) [bar.popover close];
+		// The content controller retains its handler, so drop it or the bar leaks.
+		[bar.web.configuration.userContentController removeScriptMessageHandlerForName:@"molelab"];
+		[[NSStatusBar systemStatusBar] removeStatusItem:bar.item];
+		bar = nil;
+	});
+}

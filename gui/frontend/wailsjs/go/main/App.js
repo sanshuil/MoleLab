@@ -22,8 +22,16 @@ export function CancelJob(arg1) {
   return window['go']['main']['App']['CancelJob'](arg1);
 }
 
+export function CheckUpdate() {
+  return window['go']['main']['App']['CheckUpdate']();
+}
+
 export function DismissLeftovers(arg1) {
   return window['go']['main']['App']['DismissLeftovers'](arg1);
+}
+
+export function GetAppInfo() {
+  return window['go']['main']['App']['GetAppInfo']();
 }
 
 export function GetAppWatch() {
@@ -92,6 +100,10 @@ export function RevealWeChatFile(arg1) {
 
 export function SetAppWatch(arg1) {
   return window['go']['main']['App']['SetAppWatch'](arg1);
+}
+
+export function SetMenuBar(arg1) {
+  return window['go']['main']['App']['SetMenuBar'](arg1);
 }
 
 export function SetSafeMode(arg1) {

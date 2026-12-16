@@ -1,5 +1,21 @@
 export namespace main {
 	
+	export class AppInfo {
+	    version: string;
+	    moleVersion: string;
+	    menuBar: boolean;
+	
+	    static createFrom(source: any = {}) {
+	        return new AppInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.version = source["version"];
+	        this.moleVersion = source["moleVersion"];
+	        this.menuBar = source["menuBar"];
+	    }
+	}
 	export class AppUsage {
 	    lastUsed: number;
 	    running: boolean;
@@ -425,6 +441,28 @@ export namespace main {
 		    }
 		    return a;
 		}
+	}
+	export class UpdateInfo {
+	    current: string;
+	    latest: string;
+	    newer: boolean;
+	    url: string;
+	    published: string;
+	    notes: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new UpdateInfo(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.current = source["current"];
+	        this.latest = source["latest"];
+	        this.newer = source["newer"];
+	        this.url = source["url"];
+	        this.published = source["published"];
+	        this.notes = source["notes"];
+	    }
 	}
 	export class WeChatAccess {
 	    base: string;

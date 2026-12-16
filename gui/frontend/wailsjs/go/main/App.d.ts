@@ -12,7 +12,11 @@ export function AppsUsage(arg1:Array<string>):Promise<main.AppsUsageResult>;
 
 export function CancelJob(arg1:string):Promise<void>;
 
+export function CheckUpdate():Promise<main.UpdateInfo>;
+
 export function DismissLeftovers(arg1:string):Promise<void>;
+
+export function GetAppInfo():Promise<main.AppInfo>;
 
 export function GetAppWatch():Promise<main.AppWatchState>;
 
@@ -47,6 +51,8 @@ export function RevealInFinder(arg1:string):Promise<void>;
 export function RevealWeChatFile(arg1:string):Promise<void>;
 
 export function SetAppWatch(arg1:boolean):Promise<main.AppWatchState>;
+
+export function SetMenuBar(arg1:boolean):Promise<main.AppInfo>;
 
 export function SetSafeMode(arg1:boolean):Promise<void>;
 

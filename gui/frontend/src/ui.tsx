@@ -52,6 +52,7 @@ const ICONS: Record<string, ReactNode> = {
     home: <><path d="M3 8.500 9 3.500l6 5V15H3z"/><path d="M7.500 15v-4h3v4"/></>,
     download: <><path d="M9 3v8M5.800 8 9 11.200 12.200 8"/><path d="M3.500 13.500v1.500h11v-1.500"/></>,
     apps: <><rect x="3" y="3" width="5" height="5" rx="1.200"/><rect x="10" y="3" width="5" height="5" rx="1.200"/><rect x="3" y="10" width="5" height="5" rx="1.200"/><rect x="10" y="10" width="5" height="5" rx="1.200"/></>,
+    gear: <><circle cx="9" cy="9" r="2.300"/><path d="M9 1.800v2M9 14.200v2M1.800 9h2M14.200 9h2M3.900 3.900l1.400 1.400M12.700 12.700l1.400 1.400M3.900 14.100l1.400-1.400M12.700 5.300l1.400-1.400"/></>,
     broom: <><path d="M11 2.500 9 8M5 8h8l1.500 7.500h-11z"/><path d="M7.500 15.500v-3M10.500 15.500v-3"/></>,
 }
 

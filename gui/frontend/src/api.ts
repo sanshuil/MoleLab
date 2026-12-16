@@ -1,5 +1,5 @@
 import * as Go from '../wailsjs/go/main/App'
-import {ClipboardSetText, EventsOn} from '../wailsjs/runtime/runtime'
+import {BrowserOpenURL, ClipboardSetText, EventsOn} from '../wailsjs/runtime/runtime'
 
 export type TaskKind = 'clean' | 'uninstall' | 'optimize' | 'purge'
 
@@ -158,7 +158,26 @@ export interface AppWatchState {
     error: string
 }
 
+export interface AppInfo {
+    version: string
+    moleVersion: string
+    menuBar: boolean
+}
+
+export interface UpdateInfo {
+    current: string
+    latest: string
+    newer: boolean
+    url: string
+    published: string
+    notes: string
+}
+
 export const api = {
+    appInfo: () => Go.GetAppInfo() as Promise<AppInfo>,
+    checkUpdate: () => Go.CheckUpdate() as Promise<UpdateInfo>,
+    setMenuBar: (on: boolean) => Go.SetMenuBar(on) as Promise<AppInfo>,
+    openURL: (url: string) => BrowserOpenURL(url),
     getAppWatch: () => Go.GetAppWatch() as unknown as Promise<AppWatchState>,
     setAppWatch: (on: boolean) => Go.SetAppWatch(on) as unknown as Promise<AppWatchState>,
     openNotificationSettings: () => Go.OpenNotificationSettings(),

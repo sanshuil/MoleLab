@@ -6,10 +6,10 @@ import {CleanPage, HistoryPage, MaintainPage, RunTask, UninstallPage} from './pa
 import TerminalPanel from './TerminalPanel'
 import WeChatPage from './WeChatPage'
 import ProcessPage from './ProcessPage'
+import SettingsPage from './SettingsPage'
 import {Confirm, ContextMenuHost, Icon} from './ui'
-import {setThemePref, themePref, ThemePref} from './theme'
 
-type Page = 'status' | 'process' | 'analyze' | 'clean' | 'wechat' | 'uninstall' | 'maintain' | 'history'
+type Page = 'status' | 'process' | 'analyze' | 'clean' | 'wechat' | 'uninstall' | 'maintain' | 'history' | 'settings'
 
 const NAV: { id: Page; label: string; icon: string }[] = [
     {id: 'status', label: '系统状态', icon: 'status'},
@@ -22,7 +22,7 @@ const NAV: { id: Page; label: string; icon: string }[] = [
     {id: 'history', label: '操作历史', icon: 'clock'},
 ]
 
-const THEMES: [ThemePref, string][] = [['system', '自动'], ['light', '浅色'], ['dark', '深色']]
+const SETTINGS = {id: 'settings' as Page, label: '设置', icon: 'gear'}
 
 export default function App() {
     const [page, setPage] = useState<Page>('status')
@@ -31,14 +31,13 @@ export default function App() {
     const [pending, setPending] = useState<Task | null>(null)
     const [askUnlock, setAskUnlock] = useState(false)
     const [notice, setNotice] = useState('')
-    const [theme, setTheme] = useState<ThemePref>(themePref)
 
     const refresh = () => api.config().then(setConfig)
     useEffect(() => {
         refresh()
         // The menu bar panel asks the window to open on a page.
         return api.on('nav', (id: Page) => {
-            if (NAV.some(n => n.id === id)) setPage(id)
+            if (NAV.some(n => n.id === id) || id === 'settings') setPage(id)
             refresh()
         })
     }, [])
@@ -72,6 +71,8 @@ export default function App() {
         uninstall: <UninstallPage safeMode={safeMode} run={run} active={page === 'uninstall'}/>,
         maintain: <MaintainPage safeMode={safeMode} run={run}/>,
         history: <HistoryPage active={page === 'history'}/>,
+        settings: <SettingsPage safeMode={safeMode} forced={config?.forced ?? false} notice={notice}
+                                onSafe={on => on ? setSafe(true) : setAskUnlock(true)}/>,
     }
 
     return (
@@ -85,31 +86,20 @@ export default function App() {
                     </button>
                 ))}
                 <span className="grow"/>
-                <div className="seg" role="group" aria-label="外观" style={{marginBottom: 8}}>
-                    {THEMES.map(([id, label]) => (
-                        <button key={id} className={theme === id ? 'active' : ''} onClick={() => {
-                            setThemePref(id)
-                            setTheme(id)
-                        }}>{label}</button>
-                    ))}
-                </div>
-                <div className={safeMode ? 'safe-box on' : 'safe-box off'}>
-                    <div><strong>{safeMode ? '◎ 安全模式：开' : '⚠ 安全模式：关'}</strong></div>
-                    <div className="muted">
-                        {safeMode ? '所有操作只预览，不改动文件' : '可以真实执行清理、卸载、删除与结束进程'}
-                    </div>
-                    {config?.forced
-                        ? <div className="muted">已被环境变量锁定</div>
-                        : safeMode
-                            ? <button className="small" onClick={() => setAskUnlock(true)}>关闭安全模式…</button>
-                            : <button className="small primary" onClick={() => setSafe(true)}>重新开启</button>}
-                    {notice && <div className="error">{notice}</div>}
-                </div>
+                {/* Safe mode stays visible from every page; it is switched in Settings. */}
+                <button className={safeMode ? 'safe-chip on' : 'safe-chip off'} onClick={() => setPage('settings')}
+                        title="在设置中切换安全模式">
+                    {safeMode ? '◎ 安全模式：开' : '⚠ 安全模式：关'}
+                    <span className="muted">{safeMode ? '只预览，不改动文件' : '会真实执行操作'}</span>
+                </button>
+                <button className={page === 'settings' ? 'nav active' : 'nav'} onClick={() => setPage('settings')}>
+                    <Icon name={SETTINGS.icon}/>{SETTINGS.label}
+                </button>
             </nav>
 
             <main className="main">
                 {config?.error && <div className="error">{config.error}</div>}
-                {NAV.map(n => (
+                {[...NAV, SETTINGS].map(n => (
                     <div key={n.id} style={{display: page === n.id ? 'block' : 'none', height: '100%'}}>{pages[n.id]}</div>
                 ))}
             </main>

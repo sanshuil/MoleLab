@@ -11,6 +11,7 @@ void molelab_bar_title(const char *title);
 void molelab_bar_eval(const char *js);
 void molelab_bar_resize(int height);
 void molelab_bar_close(void);
+void molelab_bar_stop(void);
 */
 import "C"
 
@@ -19,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -31,7 +33,11 @@ var popoverHTML string
 // noMenuBarEnv turns the menu bar item off.
 const noMenuBarEnv = "MOLELAB_NO_MENUBAR"
 
-var barApp *App
+var (
+	barApp  *App
+	barMu   sync.Mutex
+	barStop chan struct{} // non-nil while the item is shown
+)
 
 // menuPages are the main-window pages the panel may open.
 var menuPages = map[string]bool{"status": true, "process": true, "clean": true, "analyze": true, "uninstall": true, "wechat": true}
@@ -43,11 +49,20 @@ func withCString(s string, fn func(*C.char)) {
 }
 
 // startMenuBar adds the menu bar item and keeps its memory figure fresh.
+// It does nothing when the item is off in settings or already shown.
 func (a *App) startMenuBar() {
-	if os.Getenv(noMenuBarEnv) == "1" {
+	if !menuBarEnabled() || a.ctx == nil {
 		return
 	}
+	barMu.Lock()
+	if barStop != nil {
+		barMu.Unlock()
+		return
+	}
+	stop := make(chan struct{})
+	barStop = stop
 	barApp = a
+	barMu.Unlock()
 	withCString(popoverHTML, func(c *C.char) { C.molelab_bar_start(c) })
 	go func() {
 		tick := time.NewTicker(15 * time.Second)
@@ -59,10 +74,25 @@ func (a *App) startMenuBar() {
 			select {
 			case <-a.ctx.Done():
 				return
+			case <-stop:
+				return
 			case <-tick.C:
 			}
 		}
 	}()
+}
+
+// stopMenuBar removes the menu bar item and its panel.
+func (a *App) stopMenuBar() {
+	barMu.Lock()
+	stop := barStop
+	barStop = nil
+	barMu.Unlock()
+	if stop == nil {
+		return
+	}
+	close(stop)
+	C.molelab_bar_stop()
 }
 
 func (a *App) pushSnapshot(s MemSnapshot) {

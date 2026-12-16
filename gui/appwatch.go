@@ -198,7 +198,19 @@ func (w *appWatcher) saveReportsLocked() {
 // ---- settings ----
 
 type molelabSettings struct {
-	AppWatch bool `json:"appWatch"`
+	AppWatch    bool `json:"appWatch"`
+	HideMenuBar bool `json:"hideMenuBar,omitempty"`
+}
+
+var settingsMu sync.Mutex
+
+// updateSettings changes one setting and keeps the others as stored.
+func updateSettings(change func(*molelabSettings)) error {
+	settingsMu.Lock()
+	defer settingsMu.Unlock()
+	s := loadSettings()
+	change(&s)
+	return saveSettings(s)
 }
 
 func settingsDir() (string, error) {
@@ -973,7 +985,7 @@ func (a *App) SetAppWatch(on bool) (AppWatchState, error) {
 			return a.GetAppWatch(), err
 		}
 	}
-	if err := saveSettings(molelabSettings{AppWatch: on}); err != nil {
+	if err := updateSettings(func(s *molelabSettings) { s.AppWatch = on }); err != nil {
 		return a.GetAppWatch(), err
 	}
 	w := a.watcherInstance()

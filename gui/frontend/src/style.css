@@ -321,20 +321,6 @@ input {
     -webkit-user-select: text;
 }
 
-.safe-box {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid var(--hairline);
-    font-size: 12px;
-}
-
-.safe-box.off {
-    border-color: var(--critical);
-}
-
 .error {
     margin: 10px 0;
     padding: 8px 12px;
@@ -1126,20 +1112,6 @@ input {
     min-width: 0;
     user-select: text;
     -webkit-user-select: text;
-}
-
-.safe-box {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 10px;
-    border-radius: 8px;
-    border: 1px solid var(--hairline);
-    font-size: 12px;
-}
-
-.safe-box.off {
-    border-color: var(--critical);
 }
 
 .error {
@@ -2460,4 +2432,95 @@ tr.ctx-row {
 
 .task-sections.cancelled {
     opacity: 0.55;
+}
+
+/* ---- settings ---- */
+
+.safe-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 6px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline);
+    background: transparent;
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+}
+
+.safe-chip .muted {
+    font-weight: 400;
+    font-size: 11px;
+}
+
+.safe-chip.off {
+    border-color: var(--critical);
+    color: var(--critical);
+}
+
+.settings {
+    max-width: 720px;
+}
+
+.set-group {
+    margin-bottom: 22px;
+}
+
+.set-group h2 {
+    margin: 0 0 8px;
+    font-size: 13px;
+}
+
+.set-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--hairline);
+}
+
+.set-row.danger {
+    border-color: var(--critical);
+}
+
+.set-row .muted {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.set-title {
+    font-weight: 600;
+}
+
+.set-update {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+}
+
+.set-update ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.small-note {
+    margin-top: 8px;
+    font-size: 11px;
+}
+
+.set-row .seg {
+    flex-shrink: 0;
+}
+
+.set-row .seg button {
+    padding: 3px 12px;
+    white-space: nowrap;
 }
