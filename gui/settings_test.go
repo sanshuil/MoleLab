@@ -46,3 +46,22 @@ func TestReleaseHighlightsKeepsOnlyTheUpdateList(t *testing.T) {
 		t.Fatalf("releaseHighlights = %q", got)
 	}
 }
+
+func TestLatestMoleReleaseTakesOnlyPlainMacTags(t *testing.T) {
+	list := []ghRelease{
+		{TagName: "V1.80.0", Draft: true},
+		{TagName: "V1.79.0", Prerelease: true},
+		{TagName: "V1.90.0-windows"},
+		{TagName: "V0.12.0-linux"},
+		{TagName: "gui-v9.0.0"},
+		{TagName: "V1.77.0"},
+		{TagName: "V1.78.0"},
+	}
+	got, ok := latestMoleRelease(list)
+	if !ok || got.TagName != "V1.78.0" {
+		t.Fatalf("latestMoleRelease = %q, %v; want V1.78.0", got.TagName, ok)
+	}
+	if !versionNewer("V1.78.0", "1.77.0") || versionNewer("V1.77.0", "1.77.0") {
+		t.Fatal("V-prefixed Mole tags must compare against the bundled VERSION")
+	}
+}

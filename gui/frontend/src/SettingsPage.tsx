@@ -142,9 +142,26 @@ export default function SettingsPage({safeMode, forced, notice, onSafe}: Props) 
                         </div>
                         {highlights.length > 0 && <ul>{highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>}
                     </div>
-                    : <div className="note">已是最新版本（{update.current}）。</div>)}
-                <div className="muted small-note">只在你点「检查更新」时联网询问 GitHub，不会自动下载或安装。</div>
+                    : <div className="note">MoleLab 已是最新版本（{update.current}）。</div>)}
+                {update?.mole && <MoleStatus mole={update.mole}/>}
+                <div className="muted small-note">
+                    只在你点「检查更新」时联网询问 GitHub，不会自动下载或安装。Mole 不在 app 内单独更新：上游有新版时，
+                    会先合并并测试和界面的兼容性，再随新的 MoleLab 版本一起发布。
+                </div>
             </section>
+        </div>
+    )
+}
+
+function MoleStatus({mole}: { mole: UpdateInfo['mole'] }) {
+    if (mole.error) return <div className="error">检查 Mole 版本失败：{mole.error}</div>
+    if (!mole.newer) return <div className="note">内置 Mole 已是上游最新版本（{mole.latest || mole.current}）。</div>
+    return (
+        <div className="note">
+            上游 Mole 有新版本 {mole.latest}（内置 {mole.current || '未知'}
+            {mole.published ? `，发布于 ${mole.published.slice(0, 10)}` : ''}）。
+            它会在测试兼容后随下一个 MoleLab 版本更新。{' '}
+            <button className="small" onClick={() => api.openURL(mole.url)}>查看 Mole 更新内容</button>
         </div>
     )
 }

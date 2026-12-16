@@ -18,15 +18,20 @@ import (
 // releasesURL lists MoleLab's own releases. GUI releases are tagged gui-v<x.y.z>;
 // anything else in the list (drafts, prereleases, other tags) is ignored.
 const (
-	releasesURL   = "https://api.github.com/repos/sanshuil/MoleLab/releases?per_page=30"
-	releasesPage  = "https://github.com/sanshuil/MoleLab/releases"
-	guiTagPrefix  = "gui-v"
-	updateTimeout = 12 * time.Second
+	releasesURL  = "https://api.github.com/repos/sanshuil/MoleLab/releases?per_page=30"
+	releasesPage = "https://github.com/sanshuil/MoleLab/releases"
+	guiTagPrefix = "gui-v"
+	// Upstream Mole releases are plain V<x.y.z>; the same repository also
+	// publishes V<x.y.z>-windows and V<x.y.z>-linux, which do not apply here.
+	moleReleasesURL  = "https://api.github.com/repos/tw93/Mole/releases?per_page=30"
+	moleReleasesPage = "https://github.com/tw93/Mole/releases"
+	updateTimeout    = 12 * time.Second
 )
 
 var (
 	plistVersionRe = regexp.MustCompile(`<key>CFBundleShortVersionString</key>\s*<string>([^<]+)</string>`)
 	moleVersionRe  = regexp.MustCompile(`(?m)^VERSION="([^"]+)"`)
+	moleTagRe      = regexp.MustCompile(`^V\d+\.\d+\.\d+$`)
 )
 
 // AppInfo describes this build and the Mole it runs.
@@ -44,6 +49,20 @@ type UpdateInfo struct {
 	URL       string `json:"url"`
 	Published string `json:"published"`
 	Notes     string `json:"notes"`
+	// Mole is the upstream Mole bundled in the app. A newer upstream Mole
+	// reaches the app only through a new MoleLab release, never by itself.
+	Mole MoleUpdate `json:"mole"`
+}
+
+// MoleUpdate compares the bundled Mole with upstream tw93/Mole. Error is set
+// when only this half of the check failed.
+type MoleUpdate struct {
+	Current   string `json:"current"`
+	Latest    string `json:"latest"`
+	Newer     bool   `json:"newer"`
+	URL       string `json:"url"`
+	Published string `json:"published"`
+	Error     string `json:"error"`
 }
 
 // appVersion reads CFBundleShortVersionString from the running bundle. A
@@ -88,7 +107,7 @@ func (a *App) GetAppInfo() AppInfo {
 // parseVersion turns "1.2.3" (or "1.2.3-beta") into comparable numbers; the
 // suffix is ignored. ok is false for anything that is not x.y.z.
 func parseVersion(v string) (out [3]int, ok bool) {
-	v = strings.TrimPrefix(strings.TrimPrefix(v, guiTagPrefix), "v")
+	v = strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(v, guiTagPrefix), "v"), "V")
 	if i := strings.IndexAny(v, "-+"); i >= 0 {
 		v = v[:i]
 	}
@@ -150,6 +169,21 @@ func latestGUIRelease(list []ghRelease) (ghRelease, bool) {
 	return best, found
 }
 
+// latestMoleRelease picks the highest published plain V<x.y.z> release.
+func latestMoleRelease(list []ghRelease) (ghRelease, bool) {
+	var best ghRelease
+	found := false
+	for _, r := range list {
+		if r.Draft || r.Prerelease || !moleTagRe.MatchString(r.TagName) {
+			continue
+		}
+		if !found || versionNewer(r.TagName, best.TagName) {
+			best, found = r, true
+		}
+	}
+	return best, found
+}
+
 // releaseHighlights keeps the "本次更新" bullet list of a release body.
 func releaseHighlights(body string) string {
 	var out []string
@@ -170,30 +204,62 @@ func releaseHighlights(body string) string {
 	return strings.Join(out, "\n")
 }
 
-// CheckUpdate asks GitHub for MoleLab's newest GUI release. It sends nothing
-// but a generic User-Agent and never downloads or installs anything; the
-// person opens the release page to update.
-func (a *App) CheckUpdate() (UpdateInfo, error) {
-	info := UpdateInfo{Current: appVersion(), URL: releasesPage}
-	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, releasesURL, nil)
+func fetchReleases(ctx context.Context, url string) ([]ghRelease, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return info, err
+		return nil, err
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "MoleLab")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return info, fmt.Errorf("连接 GitHub 失败：%w", err)
+		return nil, fmt.Errorf("连接 GitHub 失败：%w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return info, fmt.Errorf("GitHub 返回 %s", resp.Status)
+		return nil, fmt.Errorf("GitHub 返回 %s", resp.Status)
 	}
 	var list []ghRelease
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&list); err != nil {
-		return info, fmt.Errorf("读取版本列表失败：%w", err)
+		return nil, fmt.Errorf("读取版本列表失败：%w", err)
+	}
+	return list, nil
+}
+
+func (a *App) checkMole(ctx context.Context) MoleUpdate {
+	m := MoleUpdate{Current: a.moleVersion(), URL: moleReleasesPage}
+	list, err := fetchReleases(ctx, moleReleasesURL)
+	if err != nil {
+		m.Error = err.Error()
+		return m
+	}
+	best, ok := latestMoleRelease(list)
+	if !ok {
+		m.Error = "没有找到 Mole 的正式版本"
+		return m
+	}
+	m.Latest = strings.TrimPrefix(best.TagName, "V")
+	// An unknown bundled version is not reported as outdated.
+	m.Newer = m.Current != "" && versionNewer(best.TagName, m.Current)
+	m.URL = best.HTMLURL
+	m.Published = best.PublishedAt
+	return m
+}
+
+// CheckUpdate asks GitHub for MoleLab's newest GUI release and upstream
+// Mole's newest release. It sends nothing but a generic User-Agent and never
+// downloads or installs anything; the person opens the release page to update.
+func (a *App) CheckUpdate() (UpdateInfo, error) {
+	info := UpdateInfo{Current: appVersion(), URL: releasesPage}
+	ctx, cancel := context.WithTimeout(context.Background(), updateTimeout)
+	defer cancel()
+	moleCh := make(chan MoleUpdate, 1)
+	go func() { moleCh <- a.checkMole(ctx) }()
+
+	list, err := fetchReleases(ctx, releasesURL)
+	info.Mole = <-moleCh
+	if err != nil {
+		return info, err
 	}
 	best, ok := latestGUIRelease(list)
 	if !ok {

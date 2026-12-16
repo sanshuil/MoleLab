@@ -171,6 +171,14 @@ export interface UpdateInfo {
     url: string
     published: string
     notes: string
+    mole: {
+        current: string
+        latest: string
+        newer: boolean
+        url: string
+        published: string
+        error: string
+    }
 }
 
 export const api = {

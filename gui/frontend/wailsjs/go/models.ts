@@ -297,6 +297,28 @@ export namespace main {
 		    return a;
 		}
 	}
+	export class MoleUpdate {
+	    current: string;
+	    latest: string;
+	    newer: boolean;
+	    url: string;
+	    published: string;
+	    error: string;
+	
+	    static createFrom(source: any = {}) {
+	        return new MoleUpdate(source);
+	    }
+	
+	    constructor(source: any = {}) {
+	        if ('string' === typeof source) source = JSON.parse(source);
+	        this.current = source["current"];
+	        this.latest = source["latest"];
+	        this.newer = source["newer"];
+	        this.url = source["url"];
+	        this.published = source["published"];
+	        this.error = source["error"];
+	    }
+	}
 	export class PreviewApp {
 	    name: string;
 	    size: string;
@@ -449,6 +471,7 @@ export namespace main {
 	    url: string;
 	    published: string;
 	    notes: string;
+	    mole: MoleUpdate;
 	
 	    static createFrom(source: any = {}) {
 	        return new UpdateInfo(source);
@@ -462,7 +485,26 @@ export namespace main {
 	        this.url = source["url"];
 	        this.published = source["published"];
 	        this.notes = source["notes"];
+	        this.mole = this.convertValues(source["mole"], MoleUpdate);
 	    }
+	
+		convertValues(a: any, classs: any, asMap: boolean = false): any {
+		    if (!a) {
+		        return a;
+		    }
+		    if (a.slice && a.map) {
+		        return (a as any[]).map(elem => this.convertValues(elem, classs));
+		    } else if ("object" === typeof a) {
+		        if (asMap) {
+		            for (const key of Object.keys(a)) {
+		                a[key] = new classs(a[key]);
+		            }
+		            return a;
+		        }
+		        return new classs(a);
+		    }
+		    return a;
+		}
 	}
 	export class WeChatAccess {
 	    base: string;
