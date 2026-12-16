@@ -2452,3 +2452,12 @@ tr.ctx-row {
     color: var(--ink-2);
     font-size: 16px;
 }
+
+.prompt-card.cancelled {
+    background: var(--sunken);
+    border-color: var(--hairline);
+}
+
+.task-sections.cancelled {
+    opacity: 0.55;
+}

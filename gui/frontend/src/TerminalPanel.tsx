@@ -236,6 +236,16 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
     const lastData = useRef(Date.now())
     const viewRef = useRef(view)
     viewRef.current = view
+    // Mole exits 0 when its own prompt is cancelled (ESC at the uninstall
+    // confirmation or the sudo gate) and prints nothing, so remember the
+    // last answer given to a prompt to tell a cancel from a finished run.
+    const promptRef = useRef<TaskPrompt | null>(null)
+    promptRef.current = model?.prompt ?? null
+    const cancelledRef = useRef(false)
+    const noteAnswer = (data: string) => {
+        if (!promptRef.current) return
+        cancelledRef.current = data === '\x1b' || data === '\x03'
+    }
 
     useEffect(() => {
         const term = new Terminal({
@@ -329,6 +339,7 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
         })
 
         const input = term.onData(data => {
+            noteAnswer(data)
             if (idRef.current) api.termWrite(idRef.current, data)
         })
         const observer = new ResizeObserver(() => {
@@ -379,11 +390,13 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
     }, [running, onClose])
 
     const send = (s: string) => {
+        noteAnswer(s)
         if (idRef.current) api.termWrite(idRef.current, s)
     }
 
-    const ok = phase === 'done' && exitCode === 0
-    const state = phase === 'failed' ? 'fail' : running ? 'run' : ok ? 'ok' : 'fail'
+    const cancelled = phase === 'done' && (exitCode === 130 || (exitCode === 0 && cancelledRef.current && !model?.summary))
+    const ok = phase === 'done' && exitCode === 0 && !cancelled
+    const state = phase === 'failed' ? 'fail' : running ? 'run' : cancelled ? 'cancel' : ok ? 'ok' : 'fail'
     const time = elapsed >= 60 ? `${Math.floor(elapsed / 60)} 分 ${elapsed % 60} 秒` : `${elapsed} 秒`
     const kind = KINDS[task.kind] ?? task.kind
 
@@ -414,7 +427,7 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
             <div className="term-panel">
                 <div className="term-head">
                     <span className={`term-state ${state}`} aria-hidden>
-                        {state === 'run' ? <span className="spinner"/> : state === 'ok' ? '✓' : '!'}
+                        {state === 'run' ? <span className="spinner"/> : state === 'ok' ? '✓' : state === 'cancel' ? '–' : '!'}
                     </span>
                     <div className="term-title">
                         <strong>{task.title}</strong>
@@ -459,6 +472,13 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
                             </div>
                         </div>}
 
+                        {cancelled && exitCode === 0 && <div className="prompt-card cancelled">
+                            <div className="prompt-icon">–</div>
+                            <div className="prompt-body">
+                                <strong>已取消{kind}</strong>
+                                <p>Mole 在确认这一步停下了，下面列出的内容都没有动过。</p>
+                            </div>
+                        </div>}
                         {summary && <div className={`task-summary ${ok ? 'ok' : running ? '' : 'fail'}`}>
                             <div className="grow">
                                 <div className="heading">{zh(summary.heading)}</div>
@@ -483,7 +503,7 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
                             {model?.notes.map((n, i) => <Item key={i} it={n}/>)}
                         </div> : null}
 
-                        <div className="task-sections">
+                        <div className={cancelled ? 'task-sections cancelled' : 'task-sections'}>
                             {sections.map((s, i) => {
                                 const active = running && !summary && !prompt && s.step && i === sections.length - 1
                                 const total = sectionTotal(s)
@@ -520,8 +540,9 @@ export default function TerminalPanel({task, onClose}: { task: Task; onClose: ()
                     : <div className={`term-foot result ${state}`}>
                         <span>
                             {phase === 'failed' ? '没有启动'
+                                : cancelled ? (exitCode === 130 ? '已取消' : `已取消${kind}，没有改动任何文件`)
                                 : ok ? (dryRun ? `预览完成，没有改动任何文件（${time}）` : `${kind}完成（${time}）`)
-                                    : exitCode === 130 ? '已取消' : `Mole 结束时报告了问题（退出码 ${exitCode}），详情见终端输出`}
+                                    : `Mole 结束时报告了问题（退出码 ${exitCode}），详情见终端输出`}
                         </span>
                         <span className="grow"/>
                         <button className="primary" autoFocus onClick={onClose}>完成</button>
