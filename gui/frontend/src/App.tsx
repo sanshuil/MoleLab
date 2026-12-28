@@ -46,7 +46,9 @@ export default function App() {
 
     const run: RunTask = (kind, arg, dryRun, title) => {
         // The backend applies the same rule; this only keeps the label honest.
-        const next: Task = {kind, arg, dryRun: dryRun || safeMode, title}
+        // `mo update` has no preview mode and never deletes user files, so
+        // safe mode does not turn it into a preview.
+        const next: Task = {kind, arg, dryRun: kind === 'update' ? false : dryRun || safeMode, title}
         if (next.dryRun) setTask(next)
         else setPending(next)
     }
@@ -72,7 +74,8 @@ export default function App() {
         maintain: <MaintainPage safeMode={safeMode} run={run}/>,
         history: <HistoryPage active={page === 'history'}/>,
         settings: <SettingsPage safeMode={safeMode} forced={config?.forced ?? false} notice={notice}
-                                onSafe={on => on ? setSafe(true) : setAskUnlock(true)}/>,
+                                onSafe={on => on ? setSafe(true) : setAskUnlock(true)}
+                                onUpdateMole={() => run('update', '', false, '更新 Mole')}/>,
     }
 
     return (

@@ -37,7 +37,7 @@ type Phase = 'starting' | 'running' | 'done' | 'failed'
 type View = 'overview' | 'terminal'
 
 const KINDS: Record<string, string> = {
-    clean: '清理', uninstall: '卸载', optimize: '优化', purge: '项目清理',
+    clean: '清理', uninstall: '卸载', optimize: '优化', purge: '项目清理', update: '更新 Mole',
 }
 
 // Mole's wording, in the app's language. Anything not listed stays as Mole wrote it.

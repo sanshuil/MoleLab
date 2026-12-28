@@ -1,7 +1,7 @@
 import * as Go from '../wailsjs/go/main/App'
 import {BrowserOpenURL, ClipboardSetText, EventsOn} from '../wailsjs/runtime/runtime'
 
-export type TaskKind = 'clean' | 'uninstall' | 'optimize' | 'purge'
+export type TaskKind = 'clean' | 'uninstall' | 'optimize' | 'purge' | 'update'
 
 export interface Task {
     kind: TaskKind
@@ -161,6 +161,7 @@ export interface AppWatchState {
 export interface AppInfo {
     version: string
     moleVersion: string
+    moleSource: string
     menuBar: boolean
 }
 

@@ -3,6 +3,7 @@ export namespace main {
 	export class AppInfo {
 	    version: string;
 	    moleVersion: string;
+	    moleSource: string;
 	    menuBar: boolean;
 	
 	    static createFrom(source: any = {}) {
@@ -13,6 +14,7 @@ export namespace main {
 	        if ('string' === typeof source) source = JSON.parse(source);
 	        this.version = source["version"];
 	        this.moleVersion = source["moleVersion"];
+	        this.moleSource = source["moleSource"];
 	        this.menuBar = source["menuBar"];
 	    }
 	}

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -35,7 +37,7 @@ func TestTerminalArgsDryRunAlwaysCarriesFlag(t *testing.T) {
 func TestTerminalArgsRejectsUnknownKindsAndBadNames(t *testing.T) {
 	bad := []struct{ kind, arg string }{
 		{"remove", ""},
-		{"update", ""},
+		{kindUpdate, "force"},
 		{"", ""},
 		{"clean", "--external"},
 		{kindUninstall, ""},
@@ -51,6 +53,29 @@ func TestTerminalArgsRejectsUnknownKindsAndBadNames(t *testing.T) {
 		if got, err := terminalArgs(c.kind, c.arg, true); err == nil {
 			t.Errorf("terminalArgs(%q, %q) = %v, want error", c.kind, c.arg, got)
 		}
+	}
+}
+
+func TestTerminalArgsUpdateNeverGetsDryRun(t *testing.T) {
+	for _, dry := range []bool{true, false} {
+		got, err := terminalArgs(kindUpdate, "", dry)
+		if err != nil {
+			t.Fatalf("terminalArgs(update, %v): %v", dry, err)
+		}
+		if !reflect.DeepEqual(got, []string{"update"}) {
+			t.Fatalf("terminalArgs(update, %v) = %v, want [update]", dry, got)
+		}
+	}
+}
+
+func TestUpdateIsNotGatedBySafeMode(t *testing.T) {
+	app := NewApp()
+	app.forced = false
+	if !app.termDry(kindClean, false) {
+		t.Fatal("safe mode must preview cleanup tasks")
+	}
+	if app.termDry(kindUpdate, false) || app.termDry(kindUpdate, true) {
+		t.Fatal("mo update has no preview and must run for real even in safe mode")
 	}
 }
 
@@ -136,4 +161,86 @@ func tooManyNames() string {
 		names = append(names, "App"+strconv.Itoa(i))
 	}
 	return strings.Join(names, "\n")
+}
+
+// writeMoleRoot builds a fake Mole checkout that isMoleRoot accepts.
+func writeMoleRoot(t *testing.T, dir, version string) string {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Join(dir, "lib", "core"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	script := "#!/bin/bash\nVERSION=\"" + version + "\"\n"
+	if err := os.WriteFile(filepath.Join(dir, "mole"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lib", "core", "base.sh"), []byte("# test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestPreferSystemMoleOnlyWhenNotOlder(t *testing.T) {
+	base := t.TempDir()
+	sys := writeMoleRoot(t, filepath.Join(base, "system"), "1.78.0")
+	bundled := writeMoleRoot(t, filepath.Join(base, "bundled"), "1.77.0")
+
+	if !preferSystemMole(sys, bundled) {
+		t.Fatal("a newer Homebrew Mole must be preferred over the bundled copy")
+	}
+	if preferSystemMole(bundled, sys) {
+		t.Fatal("an older Homebrew Mole must not downgrade the bundled copy")
+	}
+	same := writeMoleRoot(t, filepath.Join(base, "same"), "1.77.0")
+	if !preferSystemMole(same, bundled) {
+		t.Fatal("an equal-version Homebrew Mole is used")
+	}
+	unknown := writeMoleRoot(t, filepath.Join(base, "unknown"), "not-a-version")
+	if preferSystemMole(unknown, bundled) {
+		t.Fatal("a Homebrew copy without a readable version must not be used")
+	}
+	noVersion := writeMoleRoot(t, filepath.Join(base, "nover"), "")
+	if !preferSystemMole(sys, noVersion) {
+		t.Fatal("a known Homebrew version should replace a bundled copy with no version")
+	}
+}
+
+func TestMoleVersionAtReadsEntryScript(t *testing.T) {
+	dir := writeMoleRoot(t, filepath.Join(t.TempDir(), "mole"), "1.78.0")
+	if got := moleVersionAt(dir); got != "1.78.0" {
+		t.Fatalf("moleVersionAt = %q, want 1.78.0", got)
+	}
+	if got := moleVersionAt(t.TempDir()); got != "" {
+		t.Fatalf("moleVersionAt(empty dir) = %q, want empty", got)
+	}
+}
+
+func TestSystemMoleRootSkipsInvalidCandidates(t *testing.T) {
+	base := t.TempDir()
+	invalid := filepath.Join(base, "invalid")
+	if err := os.MkdirAll(invalid, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	valid := writeMoleRoot(t, filepath.Join(base, "valid"), "1.77.0")
+
+	orig := systemMoleRoots
+	systemMoleRoots = []string{invalid, valid}
+	t.Cleanup(func() { systemMoleRoots = orig })
+	t.Setenv("HOMEBREW_PREFIX", "")
+
+	if got := systemMoleRoot(); got != valid {
+		t.Fatalf("systemMoleRoot() = %q, want %q", got, valid)
+	}
+}
+
+// A source checkout found above the working directory must win over a
+// Homebrew install, so development and the mirrored-rule tests keep using
+// the tree they run in.
+func TestFindRootPrefersCheckoutOverHomebrewInDev(t *testing.T) {
+	root, err := findRoot()
+	if err != nil {
+		t.Skipf("no Mole checkout: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "cmd", "analyze", "oplog.go")); err != nil {
+		t.Fatalf("findRoot returned %q, which is not a source checkout: %v", root, err)
+	}
 }

@@ -55,7 +55,7 @@ MoleLab 是 [tw93/Mole](https://github.com/tw93/Mole) 的非官方 fork，在 [`
 
 ## 📥 安装
 
-1. 下载 [`MoleLab-macos-universal.zip`](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip)。要求 macOS 12 及以上，Apple Silicon 与 Intel 通用；包里已内置 Mole，不需要另装。
+1. 下载 [`MoleLab-macos-universal.zip`](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip)。要求 macOS 12 及以上，Apple Silicon 与 Intel 通用；包里已内置 Mole，不需要另装（用 Homebrew 装了版本不低于内置的 Mole 时会优先用它，`mo update` / `brew upgrade mole` 后重启 MoleLab 即生效）。
 2. 解压，把 `MoleLab.app` 拖进「应用程序」。
 3. 应用没有经过 Apple 公证。首次打开请右键选择「**打开**」，或执行：
 

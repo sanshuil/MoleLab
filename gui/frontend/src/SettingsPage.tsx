@@ -10,9 +10,12 @@ interface Props {
     notice: string
     // on=true turns safe mode back on; on=false asks before turning it off.
     onSafe: (on: boolean) => void
+    // Runs `mo update` in the embedded terminal for Mole installed outside a
+    // source checkout (Homebrew or the copy inside the app bundle).
+    onUpdateMole: () => void
 }
 
-export default function SettingsPage({safeMode, forced, notice, onSafe}: Props) {
+export default function SettingsPage({safeMode, forced, notice, onSafe, onUpdateMole}: Props) {
     const [theme, setTheme] = useState<ThemePref>(themePref)
     const [info, setInfo] = useState<AppInfo | null>(null)
     const [barBusy, setBarBusy] = useState(false)
@@ -124,7 +127,7 @@ export default function SettingsPage({safeMode, forced, notice, onSafe}: Props) 
                 <div className="set-row">
                     <div className="grow">
                         <div className="set-title">MoleLab {info?.version ?? '…'}</div>
-                        <div className="muted">内置 Mole {info?.moleVersion || '未知'}</div>
+                        <div className="muted">Mole {info?.moleVersion || '未知'}{moleSourceLabel(info?.moleSource)}</div>
                     </div>
                     <button onClick={check} disabled={checking}>{checking ? '正在检查…' : '检查更新'}</button>
                 </div>
@@ -143,24 +146,43 @@ export default function SettingsPage({safeMode, forced, notice, onSafe}: Props) 
                         {highlights.length > 0 && <ul>{highlights.map((h, i) => <li key={i}>{h}</li>)}</ul>}
                     </div>
                     : <div className="note">MoleLab 已是最新版本（{update.current}）。</div>)}
-                {update?.mole && <MoleStatus mole={update.mole}/>}
+                {update?.mole && <MoleStatus mole={update.mole} source={info?.moleSource} onUpdateMole={onUpdateMole}/>}
                 <div className="muted small-note">
-                    只在你点「检查更新」时联网询问 GitHub，不会自动下载或安装。Mole 不在 app 内单独更新：上游有新版时，
-                    会先合并并测试和界面的兼容性，再随新的 MoleLab 版本一起发布。
+                    只在你点「检查更新」时联网询问 GitHub，不会自动下载或安装。电脑上通过 Homebrew 装了 Mole 且版本不低于内置时，
+                    MoleLab 会优先使用它。新版本可以点「在终端更新 Mole」：Homebrew 的走 <code>mo update</code>（内部是 <code>brew upgrade mole</code>），
+                    内置的在应用包里原地更新，完成后重启 MoleLab 生效。更新 Mole 不需要更新 MoleLab。
                 </div>
             </section>
         </div>
     )
 }
 
-function MoleStatus({mole}: { mole: UpdateInfo['mole'] }) {
+function moleSourceLabel(source?: string): string {
+    switch (source) {
+        case 'homebrew':
+            return '（Homebrew）'
+        case 'bundled':
+            return '（内置）'
+        case 'checkout':
+            return '（源码目录）'
+    }
+    return ''
+}
+
+function MoleStatus({mole, source, onUpdateMole}: { mole: UpdateInfo['mole']; source?: string; onUpdateMole: () => void }) {
     if (mole.error) return <div className="error">检查 Mole 版本失败：{mole.error}</div>
-    if (!mole.newer) return <div className="note">内置 Mole 已是上游最新版本（{mole.latest || mole.current}）。</div>
+    if (!mole.newer) return <div className="note">Mole 已是上游最新版本（{mole.latest || mole.current}）。</div>
+    const updatable = source === 'homebrew' || source === 'bundled'
     return (
         <div className="note">
-            上游 Mole 有新版本 {mole.latest}（内置 {mole.current || '未知'}
+            上游 Mole 有新版本 {mole.latest}（当前 {mole.current || '未知'}
             {mole.published ? `，发布于 ${mole.published.slice(0, 10)}` : ''}）。
-            它会在测试兼容后随下一个 MoleLab 版本更新。{' '}
+            {source === 'homebrew'
+                ? 'Homebrew 安装的 Mole 会通过 mo update 更新（内部走 brew upgrade mole），完成后重启 MoleLab 生效。'
+                : source === 'bundled'
+                    ? '内置的 Mole 会在应用包里原地更新，完成后重启 MoleLab 生效。'
+                    : '开发目录里的 Mole 请用 sync-upstream.sh 更新。'}{' '}
+            {updatable && <button className="small primary" onClick={onUpdateMole}>在终端更新 Mole</button>}{' '}
             <button className="small" onClick={() => api.openURL(mole.url)}>查看 Mole 更新内容</button>
         </div>
     )

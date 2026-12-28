@@ -36,15 +36,29 @@ type TermInfo struct {
 	DryRun  bool   `json:"dryRun"`
 }
 
+// termDry is the effective dry-run for a terminal task. Safe mode and an
+// explicit request turn cleanup tasks into previews; `mo update` has no
+// preview mode and never deletes user files, so it always runs for real.
+func (a *App) termDry(kind string, dryRun bool) bool {
+	if kind == kindUpdate {
+		return false
+	}
+	return a.effectiveDryRun(dryRun)
+}
+
 // TermStart runs one fixed Mole task in the embedded terminal. kind is clean,
-// uninstall, optimize or purge; arg is the app name for uninstall. The run is
-// a preview whenever dryRun is set or safe mode is on.
+// uninstall, optimize, purge or update; arg is the app name for uninstall. The
+// run is a preview whenever dryRun is set or safe mode is on — except update,
+// which has no preview and does not touch user files.
 func (a *App) TermStart(kind, arg string, dryRun bool, cols, rows int) (TermInfo, error) {
 	var info TermInfo
 	if err := a.requireRoot(); err != nil {
 		return info, err
 	}
-	dry := a.effectiveDryRun(dryRun)
+	if kind == kindUpdate && a.moleSource() == "checkout" {
+		return info, errors.New("开发目录里的 Mole 请用 ./gui/sync-upstream.sh 或 git 更新")
+	}
+	dry := a.termDry(kind, dryRun)
 	args, err := terminalArgs(kind, arg, dry)
 	if err != nil {
 		return info, err

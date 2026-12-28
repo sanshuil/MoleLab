@@ -38,7 +38,10 @@ var (
 type AppInfo struct {
 	Version     string `json:"version"`
 	MoleVersion string `json:"moleVersion"`
-	MenuBar     bool   `json:"menuBar"`
+	// MoleSource is where the running Mole comes from: "bundled" (inside the
+	// app), "homebrew" (a separate install) or "checkout" (a source tree).
+	MoleSource string `json:"moleSource"`
+	MenuBar    bool   `json:"menuBar"`
 }
 
 // UpdateInfo is the answer to a manual update check.
@@ -49,12 +52,14 @@ type UpdateInfo struct {
 	URL       string `json:"url"`
 	Published string `json:"published"`
 	Notes     string `json:"notes"`
-	// Mole is the upstream Mole bundled in the app. A newer upstream Mole
-	// reaches the app only through a new MoleLab release, never by itself.
+	// Mole compares the Mole the app runs (bundled or a separate Homebrew
+	// install) with upstream tw93/Mole. A Homebrew copy updates with
+	// `mo update` or `brew upgrade mole`; the bundled copy ships with a new
+	// MoleLab release.
 	Mole MoleUpdate `json:"mole"`
 }
 
-// MoleUpdate compares the bundled Mole with upstream tw93/Mole. Error is set
+// MoleUpdate compares the running Mole with upstream tw93/Mole. Error is set
 // when only this half of the check failed.
 type MoleUpdate struct {
 	Current   string `json:"current"`
@@ -85,11 +90,12 @@ func appVersion() string {
 	return "dev"
 }
 
-func (a *App) moleVersion() string {
-	if a.root == "" {
+// moleVersionAt reads VERSION="x.y.z" from a Mole checkout's entry script.
+func moleVersionAt(root string) string {
+	if root == "" {
 		return ""
 	}
-	data, err := os.ReadFile(filepath.Join(a.root, "mole"))
+	data, err := os.ReadFile(filepath.Join(root, "mole"))
 	if err != nil {
 		return ""
 	}
@@ -99,9 +105,27 @@ func (a *App) moleVersion() string {
 	return ""
 }
 
+func (a *App) moleVersion() string {
+	return moleVersionAt(a.root)
+}
+
+// moleSource names where the Mole in use came from, for the settings page.
+func (a *App) moleSource() string {
+	if a.root == "" {
+		return ""
+	}
+	if a.root == bundledMoleRoot() {
+		return "bundled"
+	}
+	if a.root == systemMoleRoot() {
+		return "homebrew"
+	}
+	return "checkout"
+}
+
 // GetAppInfo reports versions and the stored menu bar preference.
 func (a *App) GetAppInfo() AppInfo {
-	return AppInfo{Version: appVersion(), MoleVersion: a.moleVersion(), MenuBar: menuBarEnabled()}
+	return AppInfo{Version: appVersion(), MoleVersion: a.moleVersion(), MoleSource: a.moleSource(), MenuBar: menuBarEnabled()}
 }
 
 // parseVersion turns "1.2.3" (or "1.2.3-beta") into comparable numbers; the

@@ -5,7 +5,7 @@ Mole 的桌面界面，Wails（Go + React）。界面本身不删除任何文件
 ## 下载安装
 
 - 下载：[MoleLab-macos-universal.zip](https://github.com/sanshuil/MoleLab/releases/latest/download/MoleLab-macos-universal.zip)（[全部版本](https://github.com/sanshuil/MoleLab/releases) · [介绍页](https://sanshuil.github.io/MoleLab/)）
-- 要求 macOS 12 及以上，Apple Silicon 与 Intel 通用。包里已内置 Mole，不需要另装。
+- 要求 macOS 12 及以上，Apple Silicon 与 Intel 通用。包里已内置 Mole，不需要另装；如果电脑上通过 Homebrew 装了版本不低于内置的 Mole，会优先使用它（见「跟随上游 Mole 更新」）。
 - 解压后把 `MoleLab.app` 拖进「应用程序」。应用没有经过 Apple 公证，首次打开请右键选择「打开」，或执行 `xattr -dr com.apple.quarantine /Applications/MoleLab.app`。
 - 使用微信文件页前，在「系统设置 → 隐私与安全性 → 完全磁盘访问权限」里允许 MoleLab。
 - 校验下载：把 `.sha256` 文件下载到同一目录，执行 `shasum -a 256 -c MoleLab-macos-universal.zip.sha256`。
@@ -28,7 +28,7 @@ Mole 的桌面界面，Wails（Go + React）。界面本身不删除任何文件
 
 ## 安全设计
 
-- **安全模式每次启动都是开的**。开着时所有命令强制带 `--dry-run` 和 `MOLE_DRY_RUN=1`，「执行」按钮不可点。
+- **安全模式每次启动都是开的**。开着时所有命令强制带 `--dry-run` 和 `MOLE_DRY_RUN=1`，「执行」按钮不可点。唯一的例外是「更新 Mole」：`mo update` 没有预览模式，也只替换 Mole 自己、不碰用户文件，所以不受安全模式拦截（仍要经过一次确认，Mole 自己还会让你确认）。
 - 设置环境变量 `MOLELAB_FORCE_DRY_RUN=1` 启动后，安全模式无法在界面里关闭。测试时请用它。
 - 真实执行需要三步：关闭安全模式（弹窗确认）→ 点执行（再弹窗确认）→ 在内嵌终端里回答 Mole 自己的确认和 sudo 提示。界面不会替你按任何键。
 - 不经过终端的调用（管道）只有只读命令和 `clean --dry-run`。`mole clean` 在没有终端时会不经确认直接清理，所以代码里禁止不带 `--dry-run` 走管道（`isDryRunArgs` 守卫 + 单元测试）。
@@ -59,7 +59,7 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.2
 MOLELAB_FORCE_DRY_RUN=1 ./build/bin/molelab.app/Contents/MacOS/molelab
 ```
 
-应用会从可执行文件和当前目录向上查找含 `mole` 与 `lib/core/base.sh` 的目录；找不到时用 `MOLELAB_ROOT=/path/to/MoleLab` 指定。
+使用的 Mole 按这个顺序确定：`MOLELAB_ROOT` 指定的目录；打包版里，`MoleLab.app/Contents/Resources/mole`（但 Homebrew 装的 Mole 版本不低于内置时优先用 Homebrew 的）；从可执行文件和当前目录向上查找含 `mole` 与 `lib/core/base.sh` 的目录；最后回退到 Homebrew 的 Mole。
 
 开发：`wails dev`（同样建议加 `MOLELAB_FORCE_DRY_RUN=1`）。测试：`go vet . && go test .`。
 
@@ -76,6 +76,10 @@ MOLELAB_FORCE_DRY_RUN=1 ./build/bin/molelab.app/Contents/MacOS/molelab
 ## 跟随上游 Mole 更新
 
 GUI 不复制 Mole 的清理逻辑，清理、卸载、维护、分析、状态、历史都是直接调用这份检出里的 Mole，所以把 Mole 更新到新版本，GUI 的扫描范围和保护规则就跟着更新。
+
+打包版默认用 `Contents/Resources/mole` 里内置的 Mole；如果电脑上通过 Homebrew 装了 Mole（`/opt/homebrew/opt/mole/libexec` 或 `/usr/local/opt/mole/libexec`），且版本不低于内置的，就优先用 Homebrew 那份。这样在终端运行 `mo update` 或 `brew upgrade mole` 更新 Mole 之后，重启 MoleLab 就生效，不需要等新的 MoleLab 版本。Homebrew 版本比内置旧时仍然用内置的，避免反向降级。
+
+设置页「检查更新」发现上游 Mole 有新版时，会给一个「在终端更新 Mole」按钮，在内嵌终端里运行 `mo update`。Homebrew 装的会走 `brew upgrade mole`；内置的由 Mole 自己的更新流程在 `MoleLab.app/Contents/Resources/mole` 里原地更新（`mo update` 把该目录当作 install 和 config 目录，lib、bin 和 Go 工具一起换）。原地更新会改到 app 包里的文件，`codesign --verify` 会因为资源封印失效而报错；但包在首次打开时已经去掉 quarantine，实测不影响启动。源码检出里运行时用的是开发目录，不显示这个按钮，请用 `sync-upstream.sh`。
 
 ```bash
 ./gui/sync-upstream.sh           # 只看上游多了哪些提交，不改任何东西
